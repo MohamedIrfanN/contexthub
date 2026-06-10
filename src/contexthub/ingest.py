@@ -11,14 +11,15 @@ from pathlib import Path
 
 from contexthub.adapters import ALL_ADAPTERS
 from contexthub.adapters.base import Adapter
+from contexthub.redact import redact_message
 from contexthub.store import Store
 
 
 def ingest_file(store: Store, adapter: Adapter, path: Path) -> int:
-    """Parse one file and insert. Returns number of new messages."""
+    """Parse one file, redact secrets, insert. Returns number of new messages."""
     if store.file_unchanged(path):
         return 0
-    new = store.insert_messages(list(adapter.parse_file(path)))
+    new = store.insert_messages([redact_message(m) for m in adapter.parse_file(path)])
     store.mark_ingested(path)
     return new
 
