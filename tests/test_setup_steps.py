@@ -59,6 +59,45 @@ def test_register_is_idempotent(configs):
     assert list(config["mcpServers"]) == ["contexthub"]
 
 
+def test_disconnect_claude_preserves_other_settings(configs):
+    claude, _ = configs
+    claude.write_text(json.dumps({"theme": "dark", "mcpServers": {"other": {"command": "x"}}}))
+    setup_steps.register_claude()
+    setup_steps.disconnect_claude()
+    config = json.loads(claude.read_text())
+    assert "contexthub" not in config["mcpServers"]
+    assert config["mcpServers"]["other"] == {"command": "x"}
+    assert config["theme"] == "dark"
+    assert not setup_steps.claude_registered()
+
+
+def test_disconnect_codex_removes_only_our_block(configs):
+    _, codex = configs
+    codex.parent.mkdir(parents=True)
+    codex.write_text('model = "gpt-5-codex"\n\n[mcp_servers.other]\ncommand = "keepme"\n')
+    setup_steps.register_codex()
+    assert setup_steps.codex_registered()
+    setup_steps.disconnect_codex()
+    assert not setup_steps.codex_registered()
+    import tomllib
+    parsed = tomllib.loads(codex.read_text())
+    assert parsed["model"] == "gpt-5-codex"
+    assert parsed["mcp_servers"]["other"]["command"] == "keepme"
+
+
+def test_delete_data_requires_confirmation(tmp_path, configs, monkeypatch):
+    data = tmp_path / "datadir"
+    data.mkdir()
+    (data / "contexthub.db").write_text("x")
+    monkeypatch.setattr(setup_steps, "DATA_DIR", data)
+    monkeypatch.setattr("contexthub.service.uninstall", lambda: None)
+    assert setup_steps.run_step("delete-data") is False
+    assert setup_steps.run_step("delete-data", {"confirm": "nope"}) is False
+    assert data.exists()
+    setup_steps.delete_data()
+    assert not data.exists()
+
+
 def test_status_shape_and_run_step(tmp_path, configs, monkeypatch):
     store = Store(tmp_path / "s.db")
     store.insert_messages([Message(id="m1", provider="claude-code", session_id="s",

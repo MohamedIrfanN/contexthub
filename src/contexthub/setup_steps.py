@@ -20,13 +20,16 @@ import threading
 from pathlib import Path
 
 from contexthub.adapters import ALL_ADAPTERS
-from contexthub.service import DEPLOY_VENV, EMBED_LABEL, WATCH_LABEL
+from contexthub.service import (
+    AGENTS_DIR, DEPLOY_VENV, EMBED_LABEL, WATCH_LABEL, _domain, _launchctl,
+)
 from contexthub.service import install as service_install
 from contexthub.service import state as service_state
 from contexthub.store import Store
 
 CLAUDE_CONFIG = Path.home() / ".claude.json"
 CODEX_CONFIG = Path.home() / ".codex" / "config.toml"
+DATA_DIR = Path.home() / ".contexthub"
 
 _tasks: dict[str, dict] = {}
 _lock = threading.Lock()
@@ -81,7 +84,10 @@ def check_services() -> dict:
     # job, which launchd reports as "not running" between executions —
     # healthy means installed, not currently executing
     ok = states["watch"] == "running" and states["embed"] != "not installed"
-    return {"ok": ok, "states": states}
+    # plists on disk but job unloaded = paused (bootout); no plists = uninstalled
+    installed = all((AGENTS_DIR / f"{label}.plist").exists() for label in (WATCH_LABEL, EMBED_LABEL))
+    return {"ok": ok, "states": states, "installed": installed,
+            "paused": installed and states["watch"] == "not installed"}
 
 
 def claude_registered() -> bool:
@@ -139,6 +145,72 @@ def register_codex() -> None:
         f.write(block)
 
 
+def pause_watch() -> None:
+    _launchctl("bootout", f"{_domain()}/{WATCH_LABEL}")
+    if service_state(WATCH_LABEL) == "running":
+        raise RuntimeError("watcher did not stop")
+
+
+def resume_watch() -> None:
+    import time
+    plist = AGENTS_DIR / f"{WATCH_LABEL}.plist"
+    if not plist.exists():
+        raise RuntimeError("services not installed — use Install services instead")
+    for _ in range(10):
+        if _launchctl("bootstrap", _domain(), str(plist)).returncode == 0:
+            return
+        time.sleep(0.5)
+    raise RuntimeError("watcher did not start")
+
+
+def uninstall_services() -> None:
+    from contexthub.service import uninstall
+    uninstall()
+
+
+def disconnect_claude() -> None:
+    if shutil.which("claude"):
+        subprocess.run(["claude", "mcp", "remove", "--scope", "user", "contexthub"],
+                       capture_output=True, text=True, timeout=30)
+    if not claude_registered():
+        return
+    _backup(CLAUDE_CONFIG)
+    config = json.loads(CLAUDE_CONFIG.read_text())
+    config.get("mcpServers", {}).pop("contexthub", None)
+    CLAUDE_CONFIG.write_text(json.dumps(config, indent=2))
+
+
+def disconnect_codex() -> None:
+    if shutil.which("codex"):
+        subprocess.run(["codex", "mcp", "remove", "contexthub"],
+                       capture_output=True, text=True, timeout=30)
+    if not codex_registered():
+        return
+    _backup(CODEX_CONFIG)
+    out, skipping = [], False
+    for line in CODEX_CONFIG.read_text().splitlines(keepends=True):
+        stripped = line.strip()
+        if stripped.startswith("["):
+            skipping = stripped == "[mcp_servers.contexthub]" or \
+                stripped.startswith("[mcp_servers.contexthub.")
+        if not skipping:
+            out.append(line)
+    CODEX_CONFIG.write_text("".join(out))
+    if codex_registered():
+        raise RuntimeError("could not remove contexthub from codex config")
+
+
+def delete_data() -> None:
+    """Full teardown: disconnect agents, remove services, wipe ~/.contexthub
+    (database, vectors, logs, deployed venv). Source transcripts in
+    ~/.claude and ~/.codex are never touched."""
+    disconnect_claude()
+    disconnect_codex()
+    uninstall_services()
+    if DATA_DIR.exists():
+        shutil.rmtree(DATA_DIR, ignore_errors=True)
+
+
 def status(store: Store) -> dict:
     with _lock:
         tasks = {k: dict(v) for k, v in _tasks.items()}
@@ -170,9 +242,12 @@ def _run_in_thread(step: str, target) -> None:
     threading.Thread(target=wrapper, daemon=True).start()
 
 
-def run_step(step: str) -> bool:
+def run_step(step: str, payload: dict | None = None) -> bool:
     """Kick off a step's action in the background. Returns False on unknown
-    step. Each action uses its own Store (own SQLite connection)."""
+    step (or unconfirmed delete). Each action uses its own Store (own
+    SQLite connection)."""
+    if step == "delete-data" and (payload or {}).get("confirm") != "delete":
+        return False
 
     def ingest_action():
         from contexthub.ingest import ingest_all
@@ -195,6 +270,12 @@ def run_step(step: str) -> bool:
         "services": services_action,
         "mcp-claude": register_claude,
         "mcp-codex": register_codex,
+        "pause-watch": pause_watch,
+        "resume-watch": resume_watch,
+        "uninstall-services": uninstall_services,
+        "disconnect-claude": disconnect_claude,
+        "disconnect-codex": disconnect_codex,
+        "delete-data": delete_data,
     }
     if step not in actions:
         return False

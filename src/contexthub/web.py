@@ -32,6 +32,9 @@ _embedder = None
 
 def _get_store() -> Store:
     global _store
+    from contexthub.store import DEFAULT_DB_PATH
+    if _store is not None and not DEFAULT_DB_PATH.exists():
+        _store = None  # data was wiped (delete-data); reconnect fresh
     if _store is None:
         _store = Store()
     return _store
@@ -118,8 +121,10 @@ async def api_setup_status(request: Request) -> JSONResponse:
 async def api_setup_run(request: Request) -> JSONResponse:
     from contexthub import setup_steps
     step = request.path_params["step"]
-    if not setup_steps.run_step(step):
-        return JSONResponse({"error": f"unknown step: {step}"}, status_code=400)
+    body = await request.body()
+    payload = json.loads(body) if body else None
+    if not setup_steps.run_step(step, payload):
+        return JSONResponse({"error": f"unknown or unconfirmed step: {step}"}, status_code=400)
     return JSONResponse({"started": step})
 
 

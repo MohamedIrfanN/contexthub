@@ -41,6 +41,13 @@ session timeline grouped by day with summaries, keyword + semantic
 search, project/provider/tag filters, full conversation replay, session
 tagging, and light/dark mode. Read-only over transcripts by design.
 
+The ⚙ setup & control panel onboards without a terminal (detect tools,
+import, build vectors, install services, connect agents via in-app MCP
+registration) and tears down the same way: pause/resume the watcher,
+disconnect agents, uninstall services, or delete all contexthub data
+(type-to-confirm; source transcripts are never touched). Every step
+verifies itself by reading real local state.
+
 Secrets (API keys, tokens, JWTs, private keys, env assignments) are
 redacted at ingest. Embeddings run fully locally (fastembed ONNX,
 bge-small); nothing leaves your machine.
