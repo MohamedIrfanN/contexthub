@@ -392,20 +392,24 @@ function ageOf(ts) {
   return 'just now';
 }
 
+function setHtml(el, html) {
+  if (el.dataset.last !== html) { el.dataset.last = html; el.innerHTML = html; }
+}
+
 function renderBar(prefix, s, run, extraHtml) {
   const svc = s.services;
   const live = svc.ok, paused = svc.paused;
   const state = live ? 'running' : (paused ? 'paused' : (svc.installed ? 'degraded' : 'not installed'));
   $(prefix + 'bar').style.display = 'block';
   $(prefix + 'dot').style.background = live ? '#1d9e75' : (paused ? '#ef9f27' : '#e24b4a');
-  $(prefix + 'text').innerHTML =
+  setHtml($(prefix + 'text'),
     `system ${esc(state)} · ${s.history.messages.toLocaleString()} messages · newest ${esc(ageOf(s.history.newest))}` +
-    ` · agents ${s.mcp.claude ? '✓' : '✗'}${s.mcp.codex ? '✓' : '✗'}`;
+    ` · agents ${s.mcp.claude ? '✓' : '✗'}${s.mcp.codex ? '✓' : '✗'}`);
   const busy = run('start-services') || run('stop-services');
-  $(prefix + 'btns').innerHTML = (live
+  setHtml($(prefix + 'btns'), (live
     ? `<button class="b2" data-run="stop-services" ${busy ? 'disabled' : ''}>${busy ? 'Working…' : 'Stop system'}</button>`
     : `<button style="background:var(--accent);color:#fff;border:0" data-run="start-services" ${busy ? 'disabled' : ''}>${busy ? 'Working…' : 'Start system'}</button>`)
-    + (extraHtml || '');
+    + (extraHtml || ''));
 }
 
 let dashTimer = null;
@@ -454,7 +458,7 @@ function renderWizard(s) {
   const pct = embTask.total ? Math.round(embTask.progress / embTask.total * 100) : 0;
   const svc = s.services.states;
 
-  $('steps').innerHTML =
+  const stepsHtml =
     stepCard(1, 'Detect your AI tools', 'Looks for Claude Code and Codex history on this Mac', states[0],
       `${esc(found)}`) +
     stepCard(2, 'Import your history', 'Reads every transcript into one searchable, redacted store', states[1],
@@ -491,15 +495,19 @@ function renderWizard(s) {
         ${err('delete-data')}
       </div>
     </div>`;
-  $('toDash').textContent = states.every(x => x === 'done') ? 'All set — open dashboard →' : 'Skip to dashboard →';
-  if (saved) {
-    const inp = document.getElementById('delConfirm');
-    if (inp) {
-      inp.value = saved.value;
-      if (saved.focused) { inp.focus(); inp.setSelectionRange(saved.start, saved.end); }
+  if ($('steps').dataset.last !== stepsHtml) {
+    $('steps').dataset.last = stepsHtml;
+    $('steps').innerHTML = stepsHtml;
+    if (saved) {
+      const inp = document.getElementById('delConfirm');
+      if (inp) {
+        inp.value = saved.value;
+        if (saved.focused) { inp.focus({preventScroll: true}); inp.setSelectionRange(saved.start, saved.end); }
+      }
     }
+    updateDelState();
   }
-  updateDelState();
+  $('toDash').textContent = states.every(x => x === 'done') ? 'All set — open dashboard →' : 'Skip to dashboard →';
 }
 
 async function pollWizard() {
