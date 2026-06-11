@@ -6,6 +6,31 @@ back to every agent through an MCP server — so Codex can see what
 Claude Code did in a repo, and vice versa. Fully local: no server, no
 accounts, nothing leaves your machine.
 
+## Quick start
+
+```sh
+uv sync
+uv run contexthub ui
+```
+
+That opens the web UI at `http://127.0.0.1:8377` (localhost only). On a
+fresh machine it boots into the **setup wizard**: five self-verifying
+steps — detect your AI tools, import history, build vectors, install
+background services, connect your agents (in-app MCP registration). No
+other terminal commands needed.
+
+The dashboard shows activity charts, a session timeline grouped by day
+with summaries, keyword + semantic search, project/provider/tag filters,
+full conversation replay, session tagging, and light/dark mode.
+Transcripts are read-only by design — tags are the only mutable thing.
+
+The dashboard's system bar is the one on/off switch (Start/Stop, and
+stopped means stopped — it survives reboots). The ⚙ panel holds the
+finer controls: connect or disconnect each agent, and the danger zone —
+delete all contexthub data (type-to-confirm; uninstalling services is
+part of that teardown). Your source transcripts in `~/.claude` and
+`~/.codex` are only ever read — never modified, never deleted.
+
 ## How it works
 
 ```
@@ -43,32 +68,7 @@ accounts, nothing leaves your machine.
 - **MCP server** (`mcp_server.py`) — tools: `search_context`,
   `semantic_search`, `get_session`, `recent_activity`.
 - **Web UI** (`web.py` + `static/`) — the whole system, visual,
-  including a setup wizard and control panel.
-
-## Quick start
-
-```sh
-uv sync
-uv run contexthub ui
-```
-
-That opens the web UI at `http://127.0.0.1:8377` (localhost only). On a
-fresh machine it boots into the **setup wizard**: five self-verifying
-steps — detect your AI tools, import history, build vectors, install
-background services, connect your agents (in-app MCP registration). No
-other terminal commands needed.
-
-The dashboard shows activity charts, a session timeline grouped by day
-with summaries, keyword + semantic search, project/provider/tag filters,
-full conversation replay, session tagging, and light/dark mode.
-Transcripts are read-only by design — tags are the only mutable thing.
-
-The dashboard's system bar is the one on/off switch (Start/Stop, and
-stopped means stopped — it survives reboots). The ⚙ panel holds the
-finer controls: pause/resume just the watcher, disconnect agents, or
-delete all contexthub data (type-to-confirm; uninstalling services is
-part of that teardown). Your source transcripts in `~/.claude` and
-`~/.codex` are only ever read — never modified, never deleted.
+  including the setup wizard and control panel.
 
 ## CLI reference
 
