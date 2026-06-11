@@ -102,11 +102,15 @@ def uninstall() -> None:
         print(f"removed {label}")
 
 
+def state(label: str) -> str:
+    """One of: 'running', 'not installed', or launchd's reported state."""
+    result = _launchctl("print", f"{_domain()}/{label}")
+    if result.returncode != 0:
+        return "not installed"
+    line = next((l.strip() for l in result.stdout.splitlines() if "state =" in l), "")
+    return line.removeprefix("state = ") or "unknown"
+
+
 def status() -> None:
     for label in (WATCH_LABEL, EMBED_LABEL):
-        result = _launchctl("print", f"{_domain()}/{label}")
-        if result.returncode != 0:
-            print(f"{label}: not installed")
-            continue
-        state = next((l.strip() for l in result.stdout.splitlines() if "state =" in l), "state = ?")
-        print(f"{label}: {state}")
+        print(f"{label}: state = {state(label)}")

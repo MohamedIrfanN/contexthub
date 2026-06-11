@@ -110,6 +110,19 @@ async def api_projects(request: Request) -> JSONResponse:
     return JSONResponse(_get_store().projects())
 
 
+async def api_setup_status(request: Request) -> JSONResponse:
+    from contexthub import setup_steps
+    return JSONResponse(setup_steps.status(_get_store()))
+
+
+async def api_setup_run(request: Request) -> JSONResponse:
+    from contexthub import setup_steps
+    step = request.path_params["step"]
+    if not setup_steps.run_step(step):
+        return JSONResponse({"error": f"unknown step: {step}"}, status_code=400)
+    return JSONResponse({"started": step})
+
+
 async def api_tags(request: Request) -> JSONResponse:
     body = json.loads(await request.body())
     session_id, tag = body.get("session_id", ""), body.get("tag", "").strip()
@@ -131,6 +144,8 @@ app = Starlette(routes=[
     Route("/api/stats", api_stats),
     Route("/api/projects", api_projects),
     Route("/api/tags", api_tags, methods=["POST", "DELETE"]),
+    Route("/api/setup/status", api_setup_status),
+    Route("/api/setup/run/{step}", api_setup_run, methods=["POST"]),
 ])
 
 

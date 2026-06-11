@@ -97,6 +97,31 @@ button:hover { border-color: var(--accent); }
 .tcall { font-family: ui-monospace, monospace; font-size: 12px; color: var(--tool); background: var(--tool-soft); border-radius: 8px; padding: 5px 10px; margin-top: 5px; word-break: break-all; }
 .empty { color: var(--faint); text-align: center; padding: 50px 0; }
 .iconbtn { padding: 7px 10px; line-height: 1; }
+#banner { display: none; background: var(--tool-soft); color: var(--tool); border: 1px solid var(--border);
+  border-radius: 12px; padding: 10px 16px; margin-bottom: 16px; font-size: 13.5px; }
+#banner a { color: inherit; font-weight: 650; cursor: pointer; text-decoration: underline; }
+#wizard { display: none; max-width: 640px; margin: 0 auto; }
+#wizard h1 { font-size: 24px; letter-spacing: -.4px; margin: 30px 0 6px; }
+#wizard .sub { color: var(--muted); margin-bottom: 26px; }
+.step { background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  padding: 16px 18px; margin-bottom: 12px; box-shadow: var(--shadow); opacity: .55; }
+.step.active { opacity: 1; border-color: var(--accent); }
+.step.done { opacity: 1; }
+.step .head { display: flex; align-items: center; gap: 12px; }
+.step .dot { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center;
+  justify-content: center; font-size: 13px; font-weight: 650; background: var(--surface2); color: var(--faint); flex-shrink: 0; }
+.step.done .dot { background: var(--user-soft); color: var(--user); }
+.step.active .dot { background: var(--accent-soft); color: var(--accent); }
+.step .t { font-weight: 650; }
+.step .d { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.step .body { margin-top: 12px; margin-left: 38px; font-size: 13.5px; color: var(--muted); }
+.step .body button { background: var(--accent); color: #fff; border: 0; margin-right: 8px; margin-top: 6px; }
+.step .body button:disabled { opacity: .5; cursor: default; }
+.step .err { color: #e24b4a; margin-top: 6px; font-size: 12.5px; }
+.pbar { height: 8px; background: var(--surface2); border-radius: 5px; overflow: hidden; margin-top: 10px; }
+.pbar .pfill { height: 100%; background: var(--accent); border-radius: 5px; transition: width .4s; }
+.note { background: var(--surface2); border-radius: 8px; padding: 8px 12px; margin-top: 8px; font-size: 12.5px; }
+code { font-family: ui-monospace, monospace; font-size: 12px; background: var(--surface2); border-radius: 5px; padding: 1px 6px; }
 </style>
 </head>
 <body>
@@ -104,8 +129,21 @@ button:hover { border-color: var(--accent); }
   <header>
     <div class="logo">context<span>hub</span></div>
     <div class="spacer"></div>
+    <button class="iconbtn" id="setupBtn" title="setup">⚙</button>
     <button class="iconbtn" id="themeBtn" title="toggle theme">◐</button>
   </header>
+
+  <div id="wizard">
+    <h1>Set up contexthub</h1>
+    <div class="sub">Five steps. Each one verifies itself before the next lights up.</div>
+    <div id="steps"></div>
+    <div style="text-align:center;margin:22px 0">
+      <button id="toDash" style="background:var(--accent);color:#fff;border:0;padding:10px 22px">Open dashboard →</button>
+    </div>
+  </div>
+
+  <div id="dash">
+  <div id="banner"></div>
 
   <div class="searchbar">
     <input type="text" id="q" placeholder="Search your entire AI history — keyword, or switch to meaning…">
@@ -130,6 +168,7 @@ button:hover { border-color: var(--accent); }
   </div>
 
   <div id="list"></div>
+  </div>
 </div>
 
 <div id="overlay"></div>
@@ -298,7 +337,102 @@ $('fProject').onchange = $('fProvider').onchange = $('fTag').onchange = () => se
 $('overlay').onclick = $('dClose').onclick = closeDrawer;
 document.onkeydown = e => { if (e.key === 'Escape') closeDrawer(); };
 
-loadStats(); loadFilters(); loadTimeline();
+let wizardTimer = null;
+
+function stepCard(i, title, desc, state, body) {
+  const dot = state === 'done' ? '✓' : i;
+  return `<div class="step ${state}">
+    <div class="head"><div class="dot">${dot}</div><div><div class="t">${title}</div><div class="d">${desc}</div></div></div>
+    ${body && state !== 'pending' ? `<div class="body">${body}</div>` : ''}
+  </div>`;
+}
+
+function runBtn(step, label, running, done) {
+  if (done) return '';
+  return `<button data-run="${step}" ${running ? 'disabled' : ''}>${running ? 'Working…' : label}</button>`;
+}
+
+function renderWizard(s) {
+  const t = s.tasks || {};
+  const run = k => (t[k] || {}).running;
+  const err = k => (t[k] || {}).error ? `<div class="err">${esc(t[k].error)}</div>` : '';
+  const states = [];
+  let activeSeen = false;
+  for (const ok of [s.providers.ok, s.history.ok, s.embeddings.ok, s.services.ok, s.mcp.ok]) {
+    if (ok) states.push('done');
+    else if (!activeSeen) { states.push('active'); activeSeen = true; }
+    else states.push('pending');
+  }
+  const found = Object.entries(s.providers.found).filter(([, n]) => n)
+    .map(([p, n]) => `${p}: ${n} session files`).join(' · ') || 'no AI tool data found yet';
+  const emb = s.embeddings;
+  const embTask = t.embed || {};
+  const pct = embTask.total ? Math.round(embTask.progress / embTask.total * 100) : 0;
+  const svc = s.services.states;
+
+  $('steps').innerHTML =
+    stepCard(1, 'Detect your AI tools', 'Looks for Claude Code and Codex history on this Mac', states[0],
+      `${esc(found)}`) +
+    stepCard(2, 'Import your history', 'Reads every transcript into one searchable, redacted store', states[1],
+      `${s.history.messages.toLocaleString()} messages imported. ${runBtn('ingest', 'Import history', run('ingest'), s.history.ok)}${err('ingest')}`) +
+    stepCard(3, 'Enable semantic search', 'Builds meaning vectors locally — nothing leaves your machine', states[2],
+      (emb.unavailable ? 'sqlite-vec unavailable on this system.' :
+        `${emb.vectors.toLocaleString()} embedded, ${emb.pending.toLocaleString()} pending. `) +
+      runBtn('embed', 'Build vectors', run('embed'), emb.ok) +
+      (run('embed') && embTask.total ? `<div class="pbar"><div class="pfill" style="width:${pct}%"></div></div>
+        <div style="margin-top:4px">${embTask.progress.toLocaleString()} / ${embTask.total.toLocaleString()}</div>` : '') + err('embed')) +
+    stepCard(4, 'Run in the background', 'Installs login services: live ingestion + hourly refresh', states[3],
+      `watcher: ${esc(svc.watch)} · refresh: ${esc(svc.embed === 'not running' ? 'scheduled (hourly)' : svc.embed)}. ${runBtn('services', 'Install services', run('services'), s.services.ok)}${err('services')}`) +
+    stepCard(5, 'Connect your agents', 'Registers the contexthub MCP server so agents can recall shared context', states[4],
+      `Claude Code: ${s.mcp.claude ? '✓ connected' : 'not connected'} · Codex: ${s.mcp.codex ? '✓ connected' : 'not connected'}<br>
+       ${runBtn('mcp-claude', 'Connect Claude Code', run('mcp-claude'), s.mcp.claude)}
+       ${runBtn('mcp-codex', 'Connect Codex', run('mcp-codex'), s.mcp.codex)}
+       ${err('mcp-claude')}${err('mcp-codex')}
+       <div class="note">Server command: <code>${esc(s.mcp.command)}</code><br>
+       Restart any open agent sessions afterwards, then try asking one: “what's in my shared context?”</div>`);
+  $('toDash').textContent = states.every(x => x === 'done') ? 'All set — open dashboard →' : 'Skip to dashboard →';
+}
+
+async function pollWizard() {
+  const s = await api('/api/setup/status');
+  renderWizard(s);
+}
+
+function showWizard() {
+  $('dash').style.display = 'none'; $('wizard').style.display = 'block';
+  pollWizard();
+  wizardTimer = setInterval(pollWizard, 2000);
+}
+function showDash() {
+  clearInterval(wizardTimer); wizardTimer = null;
+  $('wizard').style.display = 'none'; $('dash').style.display = 'block';
+  loadStats(); loadFilters(); loadTimeline();
+}
+
+$('steps').onclick = async e => {
+  const btn = e.target.closest('[data-run]');
+  if (!btn) return;
+  btn.disabled = true; btn.textContent = 'Working…';
+  await fetch('/api/setup/run/' + btn.dataset.run, {method: 'POST'});
+  pollWizard();
+};
+$('setupBtn').onclick = showWizard;
+$('toDash').onclick = showDash;
+
+async function boot() {
+  const s = await api('/api/setup/status');
+  if (!s.history.ok) return showWizard();
+  showDash();
+  const missing = [];
+  if (!s.services.ok) missing.push('background services not running');
+  if (!s.mcp.ok) missing.push('agents not fully connected');
+  if (missing.length) {
+    $('banner').style.display = 'block';
+    $('banner').innerHTML = `Setup incomplete: ${missing.join(' · ')} — <a id="fixLink">finish setup</a>`;
+    document.getElementById('fixLink').onclick = showWizard;
+  }
+}
+boot();
 </script>
 </body>
 </html>

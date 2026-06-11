@@ -41,7 +41,8 @@ def embeddable(role: str, content: str) -> bool:
     return role in EMBEDDABLE_ROLES and len(content) >= MIN_CONTENT_CHARS
 
 
-def embed_pending(store, embedder: Embedder | None = None, batch_size: int = 256) -> int:
+def embed_pending(store, embedder: Embedder | None = None, batch_size: int = 256,
+                  on_progress=None) -> int:
     """Embed every message that doesn't have a vector yet. Returns count.
     Safe to re-run any time; only new messages cost anything."""
     embedder = embedder or Embedder()
@@ -52,6 +53,8 @@ def embed_pending(store, embedder: Embedder | None = None, batch_size: int = 256
         vectors = embedder.embed_documents([content for _, content in batch])
         store.insert_vectors([(rowid, v) for (rowid, _), v in zip(batch, vectors)])
         done += len(batch)
+        if on_progress:
+            on_progress(done, len(pending))
         if done % 2048 < batch_size:
             print(f"embedded {done}/{len(pending)}", flush=True)
     return done
