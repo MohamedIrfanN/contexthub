@@ -91,6 +91,7 @@ def install() -> None:
     for label, plist in build_plists(bin_path, LOG_DIR).items():
         path = AGENTS_DIR / f"{label}.plist"
         _launchctl("bootout", f"{_domain()}/{label}")  # ignore failure: not loaded yet
+        _launchctl("enable", f"{_domain()}/{label}")   # clear any persistent stop
         path.write_bytes(plistlib.dumps(plist))
         if _bootstrap_with_retry(label, path):
             print(f"installed + started {label}")
@@ -98,13 +99,15 @@ def install() -> None:
 
 
 def start() -> None:
-    """Make the system live: bootstrap both services from their plists,
-    or do a full install if they were never installed."""
+    """Make the system live: enable + bootstrap both services from their
+    plists, or do a full install if they were never installed. Clears the
+    persistent disable flag a previous stop may have set."""
     plists = {label: AGENTS_DIR / f"{label}.plist" for label in (WATCH_LABEL, EMBED_LABEL)}
     if not all(p.exists() for p in plists.values()):
         install()
         return
     for label, path in plists.items():
+        _launchctl("enable", f"{_domain()}/{label}")
         if state(label) == "running":
             print(f"{label}: already running")
         elif _bootstrap_with_retry(label, path):
@@ -112,13 +115,14 @@ def start() -> None:
 
 
 def stop() -> None:
-    """Pause the system: unload both services now. Plists stay in place,
-    so the services return at next login (use `service uninstall` to
-    remove them for good)."""
+    """Stop the system until explicitly started again. launchd's disable
+    flag persists across logins and reboots, so stopped means stopped —
+    `contexthub start` (or the UI button) is the only way back."""
     for label in (WATCH_LABEL, EMBED_LABEL):
         _launchctl("bootout", f"{_domain()}/{label}")
+        _launchctl("disable", f"{_domain()}/{label}")
         print(f"stopped {label}")
-    print("note: services return at next login; `contexthub service uninstall` removes them")
+    print("stopped until `contexthub start` — survives reboots")
 
 
 def uninstall() -> None:

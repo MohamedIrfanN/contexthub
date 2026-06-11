@@ -440,8 +440,7 @@ function renderWizard(s) {
          ? runBtn('resume-watch', 'Resume watcher', run('resume-watch'))
          : runBtn('services', 'Install services', run('services'), s.services.installed)}
        ${s.services.ok ? runBtn('pause-watch', 'Pause watcher', run('pause-watch'), false, 'b2') : ''}
-       ${s.services.installed ? runBtn('uninstall-services', 'Uninstall services', run('uninstall-services'), false, 'b2') : ''}
-       ${err('services')}${err('pause-watch')}${err('resume-watch')}${err('uninstall-services')}`) +
+       ${err('services')}${err('pause-watch')}${err('resume-watch')}`) +
     stepCard(5, 'Connect your agents', 'Registers the contexthub MCP server so agents can recall shared context', states[4],
       `Claude Code: ${s.mcp.claude ? '✓ connected' : 'not connected'} · Codex: ${s.mcp.codex ? '✓ connected' : 'not connected'}<br>
        ${runBtn('mcp-claude', 'Connect Claude Code', run('mcp-claude'), s.mcp.claude)}

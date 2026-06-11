@@ -49,7 +49,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="contexthub", description="shared context layer for AI coding agents")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("start", help="start the background services (install if needed)")
-    sub.add_parser("stop", help="stop the background services until next login")
+    sub.add_parser("stop", help="stop the background services until started again (survives reboots)")
     sub.add_parser("status", help="one-screen system status")
     sub.add_parser("ingest", help="backfill all provider history")
     sub.add_parser("watch", help="backfill, then ingest live as you chat")

@@ -158,6 +158,7 @@ def resume_watch() -> None:
     plist = AGENTS_DIR / f"{WATCH_LABEL}.plist"
     if not plist.exists():
         raise RuntimeError("services not installed — use Install services instead")
+    _launchctl("enable", f"{_domain()}/{WATCH_LABEL}")  # clear any persistent stop
     for _ in range(10):
         if _launchctl("bootstrap", _domain(), str(plist)).returncode == 0:
             return

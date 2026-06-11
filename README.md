@@ -63,9 +63,11 @@ with summaries, keyword + semantic search, project/provider/tag filters,
 full conversation replay, session tagging, and light/dark mode.
 Transcripts are read-only by design — tags are the only mutable thing.
 
-The same ⚙ panel is the off-switch: pause/resume the watcher,
-disconnect agents, uninstall services, or delete all contexthub data
-(type-to-confirm). Your source transcripts in `~/.claude` and
+The dashboard's system bar is the one on/off switch (Start/Stop, and
+stopped means stopped — it survives reboots). The ⚙ panel holds the
+finer controls: pause/resume just the watcher, disconnect agents, or
+delete all contexthub data (type-to-confirm; uninstalling services is
+part of that teardown). Your source transcripts in `~/.claude` and
 `~/.codex` are only ever read — never modified, never deleted.
 
 ## CLI reference
@@ -74,7 +76,7 @@ Everything the UI does is also a command:
 
 ```sh
 uv run contexthub start                 # start the background services
-uv run contexthub stop                  # stop them until next login
+uv run contexthub stop                  # stop them until started again (survives reboots)
 uv run contexthub status                # one-screen system status
 uv run contexthub ingest                # one-shot backfill of all history
 uv run contexthub watch                 # live ingestion (foreground)
@@ -135,9 +137,9 @@ hourly refresh regenerates them. Exports contain only redacted messages.
 The ⚙ control panel does all of this clickably; terminal equivalents:
 
 ```sh
-uv run contexthub stop                                # pause until next login
+uv run contexthub stop                                # off until you start again (survives reboots)
 uv run contexthub start                               # bring it back
-uv run contexthub service uninstall                   # remove services for good
+uv run contexthub service uninstall                   # remove the launchd services entirely
 claude mcp remove --scope user contexthub             # disconnect Claude Code
 codex mcp remove contexthub                           # disconnect Codex
 rm -rf ~/.contexthub                                  # delete db, vectors, logs, venv
