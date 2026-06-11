@@ -14,11 +14,13 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import struct
 from pathlib import Path
 
 from contexthub.schema import Message, Session
 
 DEFAULT_DB_PATH = Path.home() / ".contexthub" / "contexthub.db"
+EMBED_DIM = 384  # must match embed.EMBED_DIM; vec0 tables are fixed-dim
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS messages (
@@ -76,6 +78,23 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(_SCHEMA)
+        self.vec_enabled = self._load_vec()
+
+    def _load_vec(self) -> bool:
+        """Load the sqlite-vec extension; semantic search degrades gracefully
+        to unavailable if the extension or wheel is missing."""
+        try:
+            import sqlite_vec
+            self.db.enable_load_extension(True)
+            sqlite_vec.load(self.db)
+            self.db.enable_load_extension(False)
+            self.db.execute(
+                "CREATE VIRTUAL TABLE IF NOT EXISTS message_vectors "
+                f"USING vec0(message_rowid INTEGER PRIMARY KEY, embedding FLOAT[{EMBED_DIM}])"
+            )
+            return True
+        except (ImportError, sqlite3.OperationalError, AttributeError):
+            return False
 
     def close(self) -> None:
         self.db.close()
@@ -143,6 +162,50 @@ class Store:
             )
             for r in self.db.execute(sql, params)
         ]
+
+    def unembedded(self, limit: int = 100_000) -> list[tuple[int, str]]:
+        """(rowid, content) of embeddable messages with no vector yet."""
+        done = {r[0] for r in self.db.execute("SELECT message_rowid FROM message_vectors")}
+        rows = self.db.execute(
+            "SELECT rowid, content FROM messages "
+            "WHERE role IN ('user','assistant') AND length(content) >= 40"
+        )
+        return [(r["rowid"], r["content"]) for r in rows if r["rowid"] not in done][:limit]
+
+    def insert_vectors(self, vectors: list[tuple[int, list[float]]]) -> None:
+        with self.db:
+            self.db.executemany(
+                "INSERT OR REPLACE INTO message_vectors (message_rowid, embedding) VALUES (?, ?)",
+                [(rowid, struct.pack(f"{len(v)}f", *v)) for rowid, v in vectors],
+            )
+
+    def semantic_search(
+        self,
+        query_vector: list[float],
+        project_path: str | None = None,
+        provider: str | None = None,
+        limit: int = 20,
+    ) -> list[Message]:
+        """KNN over message vectors. Filters apply after the vector match,
+        so we over-fetch when filtering."""
+        k = limit * 10 if (project_path or provider) else limit
+        cols = ", ".join(f"messages.{c}" for c in _MSG_COLS.split(", "))
+        rows = self.db.execute(
+            f"SELECT {cols} FROM message_vectors "
+            "JOIN messages ON messages.rowid = message_vectors.message_rowid "
+            "WHERE embedding MATCH ? AND k = ? ORDER BY distance",
+            (struct.pack(f"{len(query_vector)}f", *query_vector), k),
+        )
+        out = []
+        for r in rows:
+            if project_path and r["project_path"] != project_path:
+                continue
+            if provider and r["provider"] != provider:
+                continue
+            out.append(_row_to_message(r))
+            if len(out) >= limit:
+                break
+        return out
 
     def file_unchanged(self, path: Path) -> bool:
         try:

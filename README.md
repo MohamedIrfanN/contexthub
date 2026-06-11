@@ -29,8 +29,14 @@ provider logs ──> adapters ──> normalizer ──> SQLite (FTS5) ──> 
 uv sync
 uv run contexthub ingest                  # backfill existing history
 uv run contexthub watch                   # keep ingesting live (leave running)
-uv run contexthub search "auth bug"       # query from the terminal
+uv run contexthub embed                   # build vectors for semantic search
+uv run contexthub search "auth bug"       # keyword search from the terminal
+uv run contexthub search --semantic "that login token problem"
 ```
+
+Secrets (API keys, tokens, JWTs, private keys, env assignments) are
+redacted at ingest. Embeddings run fully locally (fastembed ONNX,
+bge-small); nothing leaves your machine.
 
 ## Register the MCP server
 
@@ -53,6 +59,8 @@ tree work" or "what did the other agents do in this repo recently?"
 
 ## Status
 
-Working: Claude Code + Codex adapters, SQLite/FTS5 store, backfill,
-live watcher, MCP server (search_context / get_session / recent_activity).
+Working: Claude Code + Codex adapters, SQLite/FTS5 store, secret
+redaction at ingest, semantic search (sqlite-vec + local embeddings),
+backfill, live watcher, MCP server (search_context / semantic_search /
+get_session / recent_activity).
 Stub: Gemini adapter (no local data to verify against yet).

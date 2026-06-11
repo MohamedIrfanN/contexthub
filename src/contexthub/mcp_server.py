@@ -22,6 +22,7 @@ SNIPPET_CHARS = 500
 
 mcp = FastMCP("contexthub")
 _store: Store | None = None
+_embedder = None
 
 
 def _get_store() -> Store:
@@ -29,6 +30,14 @@ def _get_store() -> Store:
     if _store is None:
         _store = Store()
     return _store
+
+
+def _get_embedder():
+    global _embedder
+    if _embedder is None:
+        from contexthub.embed import Embedder
+        _embedder = Embedder()
+    return _embedder
 
 
 def _fmt(m: Message, full: bool = False) -> dict:
@@ -57,6 +66,24 @@ def search_context(query: str, project_path: str = "", provider: str = "", limit
     provider: optional, one of "claude-code", "codex", "gemini".
     """
     results = _get_store().search(query, project_path or None, provider or None, min(limit, 100))
+    return [_fmt(m) for m in results]
+
+
+@mcp.tool()
+def semantic_search(query: str, project_path: str = "", provider: str = "", limit: int = 10) -> list[dict]:
+    """Search chat history from ALL AI coding agents by MEANING, not keywords.
+    Use when you don't know the exact words — e.g. "that session where we
+    debugged the login token problem" finds auth-header discussions too.
+    For exact strings (error messages, function names), prefer search_context.
+
+    project_path: optional absolute repo path to filter to one project.
+    provider: optional, one of "claude-code", "codex", "gemini".
+    """
+    store = _get_store()
+    if not store.vec_enabled:
+        return [{"error": "semantic search unavailable: sqlite-vec not loaded"}]
+    query_vector = _get_embedder().embed_query(query)
+    results = store.semantic_search(query_vector, project_path or None, provider or None, min(limit, 50))
     return [_fmt(m) for m in results]
 
 

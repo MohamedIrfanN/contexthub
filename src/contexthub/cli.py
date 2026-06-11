@@ -19,8 +19,10 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("ingest", help="backfill all provider history")
     sub.add_parser("watch", help="backfill, then ingest live as you chat")
-    search = sub.add_parser("search", help="full-text search the store")
+    sub.add_parser("embed", help="embed messages that have no vector yet")
+    search = sub.add_parser("search", help="search the store")
     search.add_argument("query")
+    search.add_argument("--semantic", action="store_true", help="search by meaning instead of keywords")
     search.add_argument("--project", default=None, help="filter by absolute project path")
     search.add_argument("--provider", default=None, help="claude-code | codex | gemini")
     search.add_argument("--limit", type=int, default=10)
@@ -40,8 +42,17 @@ def main() -> None:
     elif args.command == "watch":
         from contexthub.watcher import watch
         watch(store)
+    elif args.command == "embed":
+        from contexthub.embed import embed_pending
+        print(f"embedded {embed_pending(store)} new messages")
     elif args.command == "search":
-        for m in store.search(args.query, args.project, args.provider, args.limit):
+        if args.semantic:
+            from contexthub.embed import Embedder
+            results = store.semantic_search(
+                Embedder().embed_query(args.query), args.project, args.provider, args.limit)
+        else:
+            results = store.search(args.query, args.project, args.provider, args.limit)
+        for m in results:
             project = m.project_path.rsplit("/", 1)[-1] or "?"
             snippet = " ".join(m.content.split())[:120]
             print(f"[{m.provider} | {project} | {m.timestamp[:10]} | {m.role}] {snippet}")
