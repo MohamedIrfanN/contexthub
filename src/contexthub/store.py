@@ -52,6 +52,13 @@ CREATE TABLE IF NOT EXISTS ingested_files (
     mtime REAL NOT NULL,
     size  INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS summaries (
+    session_id    TEXT PRIMARY KEY,
+    summary       TEXT NOT NULL,
+    message_count INTEGER NOT NULL,
+    generator     TEXT NOT NULL
+);
 """
 
 _MSG_COLS = "id, provider, session_id, project_path, role, content, timestamp, tool_calls, raw"
@@ -142,14 +149,15 @@ class Store:
 
     def recent_sessions(self, project_path: str | None = None, limit: int = 10) -> list[Session]:
         sql = (
-            "SELECT session_id, provider, project_path, MIN(timestamp) AS started_at, "
-            "MAX(timestamp) AS last_at, COUNT(*) AS n FROM messages "
+            "SELECT m.session_id, m.provider, m.project_path, MIN(m.timestamp) AS started_at, "
+            "MAX(m.timestamp) AS last_at, COUNT(*) AS n, COALESCE(s.summary, '') AS summary "
+            "FROM messages m LEFT JOIN summaries s ON s.session_id = m.session_id "
         )
         params: list[object] = []
         if project_path:
-            sql += "WHERE project_path = ? "
+            sql += "WHERE m.project_path = ? "
             params.append(project_path)
-        sql += "GROUP BY session_id ORDER BY last_at DESC LIMIT ?"
+        sql += "GROUP BY m.session_id ORDER BY last_at DESC LIMIT ?"
         params.append(limit)
         return [
             Session(
@@ -159,9 +167,28 @@ class Store:
                 started_at=r["started_at"],
                 last_at=r["last_at"],
                 message_count=r["n"],
+                summary=r["summary"],
             )
             for r in self.db.execute(sql, params)
         ]
+
+    def sessions_needing_summary(self) -> list[tuple[str, int]]:
+        """(session_id, current_message_count) for sessions that are new or
+        have grown since their summary was generated."""
+        rows = self.db.execute(
+            "SELECT m.session_id, COUNT(*) AS n FROM messages m "
+            "LEFT JOIN summaries s ON s.session_id = m.session_id "
+            "GROUP BY m.session_id HAVING s.message_count IS NULL OR n > s.message_count"
+        )
+        return [(r["session_id"], r["n"]) for r in rows]
+
+    def upsert_summary(self, session_id: str, summary: str, message_count: int, generator: str) -> None:
+        with self.db:
+            self.db.execute(
+                "INSERT OR REPLACE INTO summaries (session_id, summary, message_count, generator) "
+                "VALUES (?,?,?,?)",
+                (session_id, summary, message_count, generator),
+            )
 
     def unembedded(self, limit: int = 100_000) -> list[tuple[int, str]]:
         """(rowid, content) of embeddable messages with no vector yet."""

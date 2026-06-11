@@ -15,6 +15,7 @@ import os
 import plistlib
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 AGENTS_DIR = Path.home() / "Library" / "LaunchAgents"
@@ -58,7 +59,7 @@ def build_plists(bin_path: str, log_dir: Path) -> dict[str, dict]:
 
     watch = base(WATCH_LABEL, "watch")
     watch["KeepAlive"] = True
-    embed = base(EMBED_LABEL, "embed")
+    embed = base(EMBED_LABEL, "refresh")
     embed["StartInterval"] = EMBED_INTERVAL_SECONDS
     return {WATCH_LABEL: watch, EMBED_LABEL: embed}
 
@@ -79,11 +80,16 @@ def install() -> None:
         path = AGENTS_DIR / f"{label}.plist"
         _launchctl("bootout", f"{_domain()}/{label}")  # ignore failure: not loaded yet
         path.write_bytes(plistlib.dumps(plist))
-        result = _launchctl("bootstrap", _domain(), str(path))
-        if result.returncode != 0:
-            print(f"FAILED to start {label}: {result.stderr.strip()}")
+        for attempt in range(10):
+            # bootout of a running (KeepAlive) job is async; bootstrap fails
+            # until the old instance is fully gone
+            result = _launchctl("bootstrap", _domain(), str(path))
+            if result.returncode == 0:
+                print(f"installed + started {label}")
+                break
+            time.sleep(0.5)
         else:
-            print(f"installed + started {label}")
+            print(f"FAILED to start {label}: {result.stderr.strip()}")
     print(f"logs: {LOG_DIR}")
 
 

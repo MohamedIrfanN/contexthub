@@ -12,7 +12,7 @@ def test_build_plists():
     assert watch["RunAtLoad"] is True
     assert "StartInterval" not in watch
 
-    assert embed["ProgramArguments"] == ["/venv/bin/contexthub", "embed"]
+    assert embed["ProgramArguments"] == ["/venv/bin/contexthub", "refresh"]
     assert embed["StartInterval"] == 3600
     assert "KeepAlive" not in embed
 

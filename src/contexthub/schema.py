@@ -49,3 +49,4 @@ class Session:
     started_at: str
     last_at: str
     message_count: int
+    summary: str = ""

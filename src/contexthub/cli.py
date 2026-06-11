@@ -20,6 +20,11 @@ def main() -> None:
     sub.add_parser("ingest", help="backfill all provider history")
     sub.add_parser("watch", help="backfill, then ingest live as you chat")
     sub.add_parser("embed", help="embed messages that have no vector yet")
+    sub.add_parser("summarize", help="(re)summarize new or grown sessions")
+    sub.add_parser("refresh", help="embed + summarize (what the hourly service runs)")
+    recent = sub.add_parser("recent", help="recent sessions with summaries")
+    recent.add_argument("--project", default=None)
+    recent.add_argument("--limit", type=int, default=10)
     search = sub.add_parser("search", help="search the store")
     search.add_argument("query")
     search.add_argument("--semantic", action="store_true", help="search by meaning instead of keywords")
@@ -52,6 +57,18 @@ def main() -> None:
     elif args.command == "embed":
         from contexthub.embed import embed_pending
         print(f"embedded {embed_pending(store)} new messages")
+    elif args.command == "summarize":
+        from contexthub.summarize import summarize_pending
+        print(f"summarized {summarize_pending(store)} sessions")
+    elif args.command == "refresh":
+        from contexthub.embed import embed_pending
+        from contexthub.summarize import summarize_pending
+        print(f"embedded {embed_pending(store)}, summarized {summarize_pending(store)}")
+    elif args.command == "recent":
+        for s in store.recent_sessions(args.project, args.limit):
+            print(f"[{s.provider} | {s.last_at[:10]} | {s.message_count} msgs] {s.project_path}")
+            if s.summary:
+                print(f"    {s.summary}")
     elif args.command == "search":
         if args.semantic:
             from contexthub.embed import Embedder

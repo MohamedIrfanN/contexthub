@@ -109,6 +109,7 @@ def recent_activity(project_path: str = "", limit: int = 10) -> list[dict]:
             "started_at": s.started_at,
             "last_at": s.last_at,
             "message_count": s.message_count,
+            "summary": s.summary,
         }
         for s in sessions
     ]
