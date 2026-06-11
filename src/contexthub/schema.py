@@ -16,7 +16,7 @@ from typing import Any
 @dataclass
 class Message:
     id: str                    # stable, deterministic per provider message (dedup key)
-    provider: str              # "claude-code" | "codex" | "gemini"
+    provider: str              # "claude-code" | "codex"
     session_id: str            # provider's session/conversation id
     project_path: str          # absolute repo/cwd the session ran in ("" if unknown)
     role: str                  # "user" | "assistant" | "tool" | "system"

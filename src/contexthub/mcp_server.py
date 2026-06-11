@@ -3,12 +3,9 @@
 Runs over stdio so it can be registered in Claude Code, Codex CLI, Cursor,
 etc. Read-only: ingestion is the watcher's job (`contexthub watch`).
 
-Register in Claude Code:
-    claude mcp add contexthub -- uv run --directory <this repo> contexthub serve
-Register in Codex CLI (~/.codex/config.toml):
-    [mcp_servers.contexthub]
-    command = "uv"
-    args = ["run", "--directory", "<this repo>", "contexthub", "serve"]
+Registration is one click in the web UI (setup wizard, step 5), or:
+    claude mcp add --scope user contexthub -- ~/.contexthub/venv/bin/contexthub serve
+    codex mcp add contexthub -- ~/.contexthub/venv/bin/contexthub serve
 """
 
 from __future__ import annotations
@@ -63,7 +60,7 @@ def search_context(query: str, project_path: str = "", provider: str = "", limit
 
     query: FTS5 syntax — plain words, "exact phrase", AND/OR/NOT.
     project_path: optional absolute repo path to filter to one project.
-    provider: optional, one of "claude-code", "codex", "gemini".
+    provider: optional, one of "claude-code", "codex".
     """
     results = _get_store().search(query, project_path or None, provider or None, min(limit, 100))
     return [_fmt(m) for m in results]
@@ -77,7 +74,7 @@ def semantic_search(query: str, project_path: str = "", provider: str = "", limi
     For exact strings (error messages, function names), prefer search_context.
 
     project_path: optional absolute repo path to filter to one project.
-    provider: optional, one of "claude-code", "codex", "gemini".
+    provider: optional, one of "claude-code", "codex".
     """
     store = _get_store()
     if not store.vec_enabled:

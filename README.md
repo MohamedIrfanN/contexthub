@@ -9,7 +9,7 @@ accounts, nothing leaves your machine.
 ## How it works
 
 ```
- ~/.claude          ~/.codex            (encrypted: Antigravity — skipped)
+ ~/.claude          ~/.codex
      │                  │
      ▼                  ▼
   adapters ──> redaction ──> SQLite store ──> hourly refresh adds
@@ -155,5 +155,10 @@ SQLite/FTS5 + sqlite-vec store, semantic search (local embeddings),
 per-session summaries, live watcher, launchd services, cross-machine
 sync, web UI with setup wizard + control panel, MCP server
 (search_context / semantic_search / get_session / recent_activity).
-Stub: Gemini adapter — no parseable local data yet (Antigravity
-conversations are encrypted at rest). Tests: `uv run pytest` (47).
+Tests: `uv run pytest`.
+
+Not supported: Gemini / Antigravity — Antigravity encrypts its
+conversations at rest, so there is nothing parseable to ingest. If a
+readable source appears (an Antigravity export feature, or classic
+Gemini CLI checkpoints in ~/.gemini/tmp), support is one adapter file
+plus a registry line.

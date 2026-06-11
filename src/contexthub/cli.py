@@ -73,7 +73,7 @@ def main() -> None:
     search.add_argument("query")
     search.add_argument("--semantic", action="store_true", help="search by meaning instead of keywords")
     search.add_argument("--project", default=None, help="filter by absolute project path")
-    search.add_argument("--provider", default=None, help="claude-code | codex | gemini")
+    search.add_argument("--provider", default=None, help="claude-code | codex")
     search.add_argument("--limit", type=int, default=10)
     sub.add_parser("serve", help="start the MCP server (stdio)")
     service = sub.add_parser("service", help="manage launchd background services (macOS)")

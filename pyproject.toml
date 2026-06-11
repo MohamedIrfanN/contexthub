@@ -1,7 +1,7 @@
 [project]
 name = "contexthub"
 version = "0.1.0"
-description = "Shared context layer: ingest chat history from Claude Code, Codex, Gemini CLI and expose it to any agent via MCP"
+description = "Shared context layer: ingest chat history from Claude Code and Codex CLI and expose it to any agent via MCP"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
