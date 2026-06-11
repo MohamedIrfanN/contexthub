@@ -9,3 +9,7 @@ data/
 *.db-wal
 *.db-shm
 .env
+.DS_Store
+.claude/settings.local.json
+*.jsonl
+*.jsonl.gz
