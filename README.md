@@ -38,6 +38,18 @@ Secrets (API keys, tokens, JWTs, private keys, env assignments) are
 redacted at ingest. Embeddings run fully locally (fastembed ONNX,
 bge-small); nothing leaves your machine.
 
+## Run as a background service (macOS)
+
+```sh
+uv run contexthub service install     # watcher at login + hourly embed
+uv run contexthub service status
+uv run contexthub service uninstall
+```
+
+Services run from a dedicated venv at `~/.contexthub/venv` (launchd
+can't read TCC-protected folders like ~/Documents). Re-run
+`service install` after pulling code changes. Logs: `~/.contexthub/logs/`.
+
 ## Register the MCP server
 
 Claude Code:

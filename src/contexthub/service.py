@@ -1,0 +1,106 @@
+"""macOS launchd integration: run contexthub as background services.
+
+`contexthub service install` writes two LaunchAgents and starts them:
+  - com.contexthub.watch  — the live watcher, kept alive, starts at login
+  - com.contexthub.embed  — embeds new messages hourly (separate process,
+    so the embedding model's RAM is only held during the pass)
+
+Plists call the venv's own console script directly (no PATH assumptions —
+launchd's environment is minimal). Logs land in ~/.contexthub/logs/.
+"""
+
+from __future__ import annotations
+
+import os
+import plistlib
+import subprocess
+import sys
+from pathlib import Path
+
+AGENTS_DIR = Path.home() / "Library" / "LaunchAgents"
+LOG_DIR = Path.home() / ".contexthub" / "logs"
+DEPLOY_VENV = Path.home() / ".contexthub" / "venv"
+WATCH_LABEL = "com.contexthub.watch"
+EMBED_LABEL = "com.contexthub.embed"
+EMBED_INTERVAL_SECONDS = 3600
+
+
+def _deploy() -> str:
+    """Install contexthub into ~/.contexthub/venv and return its bin path.
+
+    launchd agents cannot read TCC-protected folders like ~/Documents, where
+    the dev checkout (and its venv) may live — so services run a dedicated
+    copy outside them. Re-run `service install` after code changes.
+    """
+    project_root = Path(__file__).resolve().parents[2]
+    if not (project_root / "pyproject.toml").exists():
+        raise SystemExit(f"cannot locate project root from {project_root}")
+    if not DEPLOY_VENV.exists():
+        subprocess.run([sys.executable, "-m", "venv", str(DEPLOY_VENV)], check=True)
+    print(f"deploying into {DEPLOY_VENV} ...")
+    subprocess.run(
+        [str(DEPLOY_VENV / "bin" / "pip"), "install", "--quiet", "--upgrade", str(project_root)],
+        check=True,
+    )
+    return str(DEPLOY_VENV / "bin" / "contexthub")
+
+
+def build_plists(bin_path: str, log_dir: Path) -> dict[str, dict]:
+    """Pure plist construction, separated for testability."""
+    def base(label: str, command: str) -> dict:
+        return {
+            "Label": label,
+            "ProgramArguments": [bin_path, command],
+            "RunAtLoad": True,
+            "StandardOutPath": str(log_dir / f"{command}.log"),
+            "StandardErrorPath": str(log_dir / f"{command}.log"),
+        }
+
+    watch = base(WATCH_LABEL, "watch")
+    watch["KeepAlive"] = True
+    embed = base(EMBED_LABEL, "embed")
+    embed["StartInterval"] = EMBED_INTERVAL_SECONDS
+    return {WATCH_LABEL: watch, EMBED_LABEL: embed}
+
+
+def _domain() -> str:
+    return f"gui/{os.getuid()}"
+
+
+def _launchctl(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["launchctl", *args], capture_output=True, text=True)
+
+
+def install() -> None:
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    AGENTS_DIR.mkdir(parents=True, exist_ok=True)
+    bin_path = _deploy()
+    for label, plist in build_plists(bin_path, LOG_DIR).items():
+        path = AGENTS_DIR / f"{label}.plist"
+        _launchctl("bootout", f"{_domain()}/{label}")  # ignore failure: not loaded yet
+        path.write_bytes(plistlib.dumps(plist))
+        result = _launchctl("bootstrap", _domain(), str(path))
+        if result.returncode != 0:
+            print(f"FAILED to start {label}: {result.stderr.strip()}")
+        else:
+            print(f"installed + started {label}")
+    print(f"logs: {LOG_DIR}")
+
+
+def uninstall() -> None:
+    for label in (WATCH_LABEL, EMBED_LABEL):
+        _launchctl("bootout", f"{_domain()}/{label}")
+        path = AGENTS_DIR / f"{label}.plist"
+        if path.exists():
+            path.unlink()
+        print(f"removed {label}")
+
+
+def status() -> None:
+    for label in (WATCH_LABEL, EMBED_LABEL):
+        result = _launchctl("print", f"{_domain()}/{label}")
+        if result.returncode != 0:
+            print(f"{label}: not installed")
+            continue
+        state = next((l.strip() for l in result.stdout.splitlines() if "state =" in l), "state = ?")
+        print(f"{label}: {state}")

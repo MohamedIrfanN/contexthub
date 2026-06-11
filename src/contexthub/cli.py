@@ -27,7 +27,14 @@ def main() -> None:
     search.add_argument("--provider", default=None, help="claude-code | codex | gemini")
     search.add_argument("--limit", type=int, default=10)
     sub.add_parser("serve", help="start the MCP server (stdio)")
+    service = sub.add_parser("service", help="manage launchd background services (macOS)")
+    service.add_argument("action", choices=["install", "uninstall", "status"])
     args = parser.parse_args()
+
+    if args.command == "service":
+        from contexthub import service as svc
+        getattr(svc, args.action)()
+        return
 
     if args.command == "serve":
         from contexthub.mcp_server import serve
