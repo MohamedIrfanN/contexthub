@@ -20,9 +20,7 @@ import threading
 from pathlib import Path
 
 from contexthub.adapters import ALL_ADAPTERS
-from contexthub.service import (
-    AGENTS_DIR, DEPLOY_VENV, EMBED_LABEL, WATCH_LABEL, _domain, _launchctl,
-)
+from contexthub.service import AGENTS_DIR, DEPLOY_VENV, EMBED_LABEL, WATCH_LABEL
 from contexthub.service import install as service_install
 from contexthub.service import state as service_state
 from contexthub.store import Store
@@ -147,25 +145,6 @@ def register_codex() -> None:
         f.write(block)
 
 
-def pause_watch() -> None:
-    _launchctl("bootout", f"{_domain()}/{WATCH_LABEL}")
-    if service_state(WATCH_LABEL) == "running":
-        raise RuntimeError("watcher did not stop")
-
-
-def resume_watch() -> None:
-    import time
-    plist = AGENTS_DIR / f"{WATCH_LABEL}.plist"
-    if not plist.exists():
-        raise RuntimeError("services not installed — use Install services instead")
-    _launchctl("enable", f"{_domain()}/{WATCH_LABEL}")  # clear any persistent stop
-    for _ in range(10):
-        if _launchctl("bootstrap", _domain(), str(plist)).returncode == 0:
-            return
-        time.sleep(0.5)
-    raise RuntimeError("watcher did not start")
-
-
 def uninstall_services() -> None:
     from contexthub.service import uninstall
     uninstall()
@@ -288,8 +267,6 @@ def run_step(step: str, payload: dict | None = None) -> bool:
         "services": services_action,
         "mcp-claude": register_claude,
         "mcp-codex": register_codex,
-        "pause-watch": pause_watch,
-        "resume-watch": resume_watch,
         "start-services": _service_start,
         "stop-services": _service_stop,
         "uninstall-services": uninstall_services,

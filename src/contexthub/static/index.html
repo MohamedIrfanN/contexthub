@@ -187,6 +187,21 @@ code { font-family: ui-monospace, monospace; font-size: 12px; background: var(--
   </div>
 </div>
 
+<div id="cmask" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:80"></div>
+<div id="cbox" style="position:fixed;display:none;z-index:90;top:50%;left:50%;transform:translate(-50%,-50%);
+  background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:22px 24px;width:min(420px,90vw);box-shadow:var(--shadow)">
+  <div style="font-weight:650;font-size:16px;margin-bottom:8px">Delete all contexthub data?</div>
+  <div style="color:var(--muted);font-size:13.5px;margin-bottom:16px">
+    This disconnects both agents, removes the background services, and permanently deletes the
+    database, vectors and logs in ~/.contexthub. Your original transcripts are not touched —
+    you can rebuild later by re-running setup.
+  </div>
+  <div style="display:flex;gap:10px;justify-content:flex-end">
+    <button id="cCancel" class="b2" style="background:var(--surface2);color:var(--muted);border:1px solid var(--border)">Cancel</button>
+    <button id="cConfirm" style="background:#a32d2d;color:#fff;border:0">Yes, delete everything</button>
+  </div>
+</div>
+
 <div id="overlay"></div>
 <div id="drawer">
   <div class="dh">
@@ -404,11 +419,27 @@ async function refreshDashbar() {
   if (link) link.onclick = showWizard;
 }
 
+function delValid() {
+  const inp = document.getElementById('delConfirm');
+  return inp && inp.value.trim().toLowerCase() === 'delete';
+}
+
+function updateDelState() {
+  const inp = document.getElementById('delConfirm'), btn = document.getElementById('delBtn'),
+        hint = document.getElementById('delHint');
+  if (!inp || !btn) return;
+  btn.disabled = !delValid();
+  if (hint) hint.style.display = (inp.value.trim() && !delValid()) ? 'block' : 'none';
+}
+
 function renderWizard(s) {
   const t = s.tasks || {};
   const run = k => (t[k] || {}).running;
   const err = k => (t[k] || {}).error ? `<div class="err">${esc(t[k].error)}</div>` : '';
   renderBar('sys', s, run);
+  const prevInp = document.getElementById('delConfirm');
+  const saved = prevInp ? {value: prevInp.value, focused: document.activeElement === prevInp,
+                           start: prevInp.selectionStart, end: prevInp.selectionEnd} : null;
   const states = [];
   let activeSeen = false;
   for (const ok of [s.providers.ok, s.history.ok, s.embeddings.ok, s.services.ok, s.mcp.ok]) {
@@ -435,12 +466,12 @@ function renderWizard(s) {
       (run('embed') && embTask.total ? `<div class="pbar"><div class="pfill" style="width:${pct}%"></div></div>
         <div style="margin-top:4px">${embTask.progress.toLocaleString()} / ${embTask.total.toLocaleString()}</div>` : '') + err('embed')) +
     stepCard(4, 'Run in the background', 'Installs login services: live ingestion + hourly refresh', states[3],
-      `watcher: ${esc(s.services.paused ? 'paused' : svc.watch)} · refresh: ${esc(svc.embed === 'not running' ? 'scheduled (hourly)' : svc.embed)}.
-       ${s.services.paused
-         ? runBtn('resume-watch', 'Resume watcher', run('resume-watch'))
-         : runBtn('services', 'Install services', run('services'), s.services.installed)}
-       ${s.services.ok ? runBtn('pause-watch', 'Pause watcher', run('pause-watch'), false, 'b2') : ''}
-       ${err('services')}${err('pause-watch')}${err('resume-watch')}`) +
+      (!s.services.installed
+        ? runBtn('services', 'Install services', run('services'))
+        : s.services.paused
+          ? `watcher: stopped · refresh: stopped — use <b>Start system</b> in the bar above.`
+          : `watcher: ${esc(svc.watch)} · refresh: ${esc(svc.embed === 'not running' ? 'scheduled (hourly)' : svc.embed)}.`)
+      + err('services')) +
     stepCard(5, 'Connect your agents', 'Registers the contexthub MCP server so agents can recall shared context', states[4],
       `Claude Code: ${s.mcp.claude ? '✓ connected' : 'not connected'} · Codex: ${s.mcp.codex ? '✓ connected' : 'not connected'}<br>
        ${runBtn('mcp-claude', 'Connect Claude Code', run('mcp-claude'), s.mcp.claude)}
@@ -454,12 +485,21 @@ function renderWizard(s) {
       <div class="head"><div class="dot">!</div><div><div class="t">Danger zone</div>
       <div class="d">Disconnects agents, removes services, and deletes the database, vectors and logs. Your original transcripts in ~/.claude and ~/.codex are never touched.</div></div></div>
       <div class="body">Type <b>delete</b> to confirm:
-        <input type="text" id="delConfirm" style="width:90px;margin:0 8px" placeholder="delete">
-        <button class="bdanger" data-run="delete-data" ${run('delete-data') ? 'disabled' : ''}>${run('delete-data') ? 'Working…' : 'Delete all contexthub data'}</button>
+        <input type="text" id="delConfirm" style="width:90px;margin:0 8px" placeholder="delete" autocomplete="off">
+        <button class="bdanger" id="delBtn" data-run="delete-data" disabled>${run('delete-data') ? 'Working…' : 'Delete all contexthub data'}</button>
+        <div class="err" id="delHint" style="display:none">type exactly “delete” to enable the button</div>
         ${err('delete-data')}
       </div>
     </div>`;
   $('toDash').textContent = states.every(x => x === 'done') ? 'All set — open dashboard →' : 'Skip to dashboard →';
+  if (saved) {
+    const inp = document.getElementById('delConfirm');
+    if (inp) {
+      inp.value = saved.value;
+      if (saved.focused) { inp.focus(); inp.setSelectionRange(saved.start, saved.end); }
+    }
+  }
+  updateDelState();
 }
 
 async function pollWizard() {
@@ -481,17 +521,30 @@ function showDash() {
   dashTimer = setInterval(refreshDashbar, 10000);
 }
 
+function showConfirm(show) {
+  $('cmask').style.display = $('cbox').style.display = show ? 'block' : 'none';
+}
+
 $('wizard').onclick = async e => {
   const btn = e.target.closest('[data-run]');
   if (!btn) return;
-  let body = null;
   if (btn.dataset.run === 'delete-data') {
-    const v = (document.getElementById('delConfirm') || {}).value || '';
-    if (v.trim().toLowerCase() !== 'delete') { document.getElementById('delConfirm').focus(); return; }
-    body = JSON.stringify({confirm: 'delete'});
+    if (!delValid()) { updateDelState(); document.getElementById('delConfirm').focus(); return; }
+    showConfirm(true);
+    return;
   }
   btn.disabled = true; btn.textContent = 'Working…';
-  await fetch('/api/setup/run/' + btn.dataset.run, {method: 'POST', body});
+  await fetch('/api/setup/run/' + btn.dataset.run, {method: 'POST'});
+  pollWizard();
+};
+$('wizard').oninput = e => { if (e.target.id === 'delConfirm') updateDelState(); };
+
+$('cCancel').onclick = $('cmask').onclick = () => showConfirm(false);
+$('cConfirm').onclick = async () => {
+  showConfirm(false);
+  const btn = document.getElementById('delBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Working…'; }
+  await fetch('/api/setup/run/delete-data', {method: 'POST', body: JSON.stringify({confirm: 'delete'})});
   pollWizard();
 };
 $('setupBtn').onclick = showWizard;
