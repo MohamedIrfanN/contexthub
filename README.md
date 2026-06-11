@@ -39,6 +39,19 @@ Secrets (API keys, tokens, JWTs, private keys, env assignments) are
 redacted at ingest. Embeddings run fully locally (fastembed ONNX,
 bge-small); nothing leaves your machine.
 
+## Sync across machines
+
+No server — any synced folder (iCloud, Syncthing, NAS, git repo) works
+as transport. Each machine appends its new messages to `<hostname>.jsonl`
+and imports the others'. Idempotent both ways; imported messages get
+embedded and summarized by the next hourly refresh.
+
+```sh
+uv run contexthub sync ~/Sync/contexthub          # two-way via shared folder
+uv run contexthub export bundle.jsonl.gz --full   # or move bundles manually
+uv run contexthub import bundle.jsonl.gz
+```
+
 ## Run as a background service (macOS)
 
 ```sh

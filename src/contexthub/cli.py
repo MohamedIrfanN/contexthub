@@ -25,6 +25,13 @@ def main() -> None:
     recent = sub.add_parser("recent", help="recent sessions with summaries")
     recent.add_argument("--project", default=None)
     recent.add_argument("--limit", type=int, default=10)
+    export = sub.add_parser("export", help="write messages to a JSONL bundle (.jsonl or .jsonl.gz)")
+    export.add_argument("path")
+    export.add_argument("--full", action="store_true", help="everything, not just since last export")
+    imp = sub.add_parser("import", help="merge a JSONL bundle from another machine")
+    imp.add_argument("path")
+    syncp = sub.add_parser("sync", help="two-way sync via a shared folder")
+    syncp.add_argument("dir")
     search = sub.add_parser("search", help="search the store")
     search.add_argument("query")
     search.add_argument("--semantic", action="store_true", help="search by meaning instead of keywords")
@@ -69,6 +76,20 @@ def main() -> None:
             print(f"[{s.provider} | {s.last_at[:10]} | {s.message_count} msgs] {s.project_path}")
             if s.summary:
                 print(f"    {s.summary}")
+    elif args.command == "export":
+        from contexthub.sync import export_messages
+        from pathlib import Path
+        n = export_messages(store, Path(args.path), incremental=not args.full)
+        print(f"exported {n} messages to {args.path}")
+    elif args.command == "import":
+        from contexthub.sync import import_messages
+        from pathlib import Path
+        print(f"imported {import_messages(store, Path(args.path))} new messages")
+    elif args.command == "sync":
+        from contexthub.sync import sync_dir
+        from pathlib import Path
+        result = sync_dir(store, Path(args.dir))
+        print(f"exported {result['exported']}, imported {result['imported']}")
     elif args.command == "search":
         if args.semantic:
             from contexthub.embed import Embedder

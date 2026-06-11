@@ -85,7 +85,16 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(_SCHEMA)
+        self._migrate()
         self.vec_enabled = self._load_vec()
+
+    def _migrate(self) -> None:
+        cols = {r["name"] for r in self.db.execute("PRAGMA table_info(messages)")}
+        if "origin" not in cols:
+            # 'local' = ingested from this machine's transcripts, 'import' =
+            # merged from another machine; only local messages are exported
+            with self.db:
+                self.db.execute("ALTER TABLE messages ADD COLUMN origin TEXT NOT NULL DEFAULT 'local'")
 
     def _load_vec(self) -> bool:
         """Load the sqlite-vec extension; semantic search degrades gracefully
@@ -106,12 +115,12 @@ class Store:
     def close(self) -> None:
         self.db.close()
 
-    def insert_messages(self, messages: list[Message]) -> int:
+    def insert_messages(self, messages: list[Message], origin: str = "local") -> int:
         """Insert, ignoring duplicates. Returns number of new rows."""
         with self.db:
             cur = self.db.executemany(
-                f"INSERT OR IGNORE INTO messages ({_MSG_COLS}) VALUES (?,?,?,?,?,?,?,?,?)",
-                [m.to_row() for m in messages],
+                f"INSERT OR IGNORE INTO messages ({_MSG_COLS}, origin) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                [m.to_row() + (origin,) for m in messages],
             )
             return cur.rowcount
 
