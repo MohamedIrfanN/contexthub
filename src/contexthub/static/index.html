@@ -140,6 +140,14 @@ code { font-family: ui-monospace, monospace; font-size: 12px; background: var(--
   <div id="wizard">
     <h1>Setup &amp; control</h1>
     <div class="sub">Each step verifies itself. Completed steps show controls to pause, disconnect, or undo.</div>
+    <div class="card" id="sysbar" style="display:none;margin-bottom:14px">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <span id="sysdot" style="width:10px;height:10px;border-radius:50%;flex-shrink:0"></span>
+        <span id="systext" style="font-size:13px;color:var(--muted)"></span>
+        <div class="spacer"></div>
+        <span id="sysbtns"></span>
+      </div>
+    </div>
     <div id="steps"></div>
     <div style="text-align:center;margin:22px 0">
       <button id="toDash" style="background:var(--accent);color:#fff;border:0;padding:10px 22px">Open dashboard →</button>
@@ -356,10 +364,35 @@ function runBtn(step, label, running, done, cls) {
   return `<button data-run="${step}" class="${cls || ''}" ${running ? 'disabled' : ''}>${running ? 'Working…' : label}</button>`;
 }
 
+function ageOf(ts) {
+  if (!ts) return 'unknown';
+  const sec = (Date.now() - new Date(ts).getTime()) / 1000;
+  if (sec >= 86400) return Math.floor(sec / 86400) + 'd ago';
+  if (sec >= 3600) return Math.floor(sec / 3600) + 'h ago';
+  if (sec >= 60) return Math.floor(sec / 60) + 'm ago';
+  return 'just now';
+}
+
+function renderSysbar(s, run) {
+  const svc = s.services;
+  const live = svc.ok, paused = svc.paused;
+  const state = live ? 'running' : (paused ? 'paused' : (svc.installed ? 'degraded' : 'not installed'));
+  $('sysbar').style.display = 'block';
+  $('sysdot').style.background = live ? '#1d9e75' : (paused ? '#ef9f27' : '#e24b4a');
+  $('systext').innerHTML =
+    `system ${esc(state)} · ${s.history.messages.toLocaleString()} messages · newest ${esc(ageOf(s.history.newest))}` +
+    ` · agents ${s.mcp.claude ? '✓' : '✗'}${s.mcp.codex ? '✓' : '✗'}`;
+  const busy = run('start-services') || run('stop-services');
+  $('sysbtns').innerHTML = live
+    ? `<button class="b2" data-run="stop-services" ${busy ? 'disabled' : ''}>${busy ? 'Working…' : 'Stop system'}</button>`
+    : `<button style="background:var(--accent);color:#fff;border:0" data-run="start-services" ${busy ? 'disabled' : ''}>${busy ? 'Working…' : 'Start system'}</button>`;
+}
+
 function renderWizard(s) {
   const t = s.tasks || {};
   const run = k => (t[k] || {}).running;
   const err = k => (t[k] || {}).error ? `<div class="err">${esc(t[k].error)}</div>` : '';
+  renderSysbar(s, run);
   const states = [];
   let activeSeen = false;
   for (const ok of [s.providers.ok, s.history.ok, s.embeddings.ok, s.services.ok, s.mcp.ok]) {
@@ -430,7 +463,7 @@ function showDash() {
   loadStats(); loadFilters(); loadTimeline();
 }
 
-$('steps').onclick = async e => {
+$('wizard').onclick = async e => {
   const btn = e.target.closest('[data-run]');
   if (!btn) return;
   let body = null;

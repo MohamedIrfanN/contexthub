@@ -62,7 +62,8 @@ def check_providers() -> dict:
 
 def check_history(store: Store) -> dict:
     n = store.db.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
-    return {"ok": n > 0, "messages": n}
+    newest = store.db.execute("SELECT MAX(timestamp) FROM messages").fetchone()[0] or ""
+    return {"ok": n > 0, "messages": n, "newest": newest}
 
 
 def check_embeddings(store: Store) -> dict:
@@ -166,6 +167,16 @@ def resume_watch() -> None:
 def uninstall_services() -> None:
     from contexthub.service import uninstall
     uninstall()
+
+
+def _service_start() -> None:
+    from contexthub.service import start
+    start()
+
+
+def _service_stop() -> None:
+    from contexthub.service import stop
+    stop()
 
 
 def disconnect_claude() -> None:
@@ -272,6 +283,8 @@ def run_step(step: str, payload: dict | None = None) -> bool:
         "mcp-codex": register_codex,
         "pause-watch": pause_watch,
         "resume-watch": resume_watch,
+        "start-services": _service_start,
+        "stop-services": _service_stop,
         "uninstall-services": uninstall_services,
         "disconnect-claude": disconnect_claude,
         "disconnect-codex": disconnect_codex,

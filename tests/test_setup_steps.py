@@ -105,6 +105,6 @@ def test_status_shape_and_run_step(tmp_path, configs, monkeypatch):
                                    timestamp="2026-06-11T10:00:00Z")])
     s = setup_steps.status(store)
     assert set(s) == {"providers", "history", "embeddings", "services", "mcp", "tasks"}
-    assert s["history"] == {"ok": True, "messages": 1}
+    assert s["history"] == {"ok": True, "messages": 1, "newest": "2026-06-11T10:00:00Z"}
     assert s["mcp"]["claude"] is False
     assert setup_steps.run_step("nonsense") is False
