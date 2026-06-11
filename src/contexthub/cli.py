@@ -32,6 +32,9 @@ def main() -> None:
     imp.add_argument("path")
     syncp = sub.add_parser("sync", help="two-way sync via a shared folder")
     syncp.add_argument("dir")
+    ui = sub.add_parser("ui", help="open the local web UI (127.0.0.1 only)")
+    ui.add_argument("--port", type=int, default=8377)
+    ui.add_argument("--no-browser", action="store_true")
     search = sub.add_parser("search", help="search the store")
     search.add_argument("query")
     search.add_argument("--semantic", action="store_true", help="search by meaning instead of keywords")
@@ -51,6 +54,10 @@ def main() -> None:
     if args.command == "serve":
         from contexthub.mcp_server import serve
         serve()
+        return
+    if args.command == "ui":
+        from contexthub.web import serve_ui
+        serve_ui(port=args.port, open_browser=not args.no_browser)
         return
 
     store = Store()

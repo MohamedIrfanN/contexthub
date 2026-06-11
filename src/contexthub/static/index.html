@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>contexthub</title>
+<style>
+:root {
+  --bg: #f6f5f2; --surface: #ffffff; --surface2: #efede8;
+  --text: #1c1c1a; --muted: #6f6e68; --faint: #a3a29a;
+  --border: #e3e1da; --accent: #6358d4; --accent-soft: #edebfb;
+  --user: #0f6e56; --user-soft: #e1f5ee; --tool: #854f0b; --tool-soft: #faeeda;
+  --shadow: 0 1px 3px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.04);
+}
+[data-theme="dark"] {
+  --bg: #15151a; --surface: #1e1e24; --surface2: #26262e;
+  --text: #ecebe6; --muted: #9b9aa3; --faint: #62616b;
+  --border: #2e2e38; --accent: #8d83ee; --accent-soft: #2a2741;
+  --user: #5dcaa5; --user-soft: #11302a; --tool: #fac775; --tool-soft: #32260f;
+  --shadow: 0 1px 3px rgba(0,0,0,.4);
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 15px/1.55 -apple-system, "Segoe UI", Roboto, sans-serif; }
+.wrap { max-width: 1060px; margin: 0 auto; padding: 24px 20px 80px; }
+header { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+.logo { font-size: 21px; font-weight: 650; letter-spacing: -.3px; }
+.logo span { color: var(--accent); }
+.spacer { flex: 1; }
+button, select, input[type=text] {
+  font: inherit; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 9px; padding: 7px 12px; outline: none;
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+.searchbar { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+.searchbar input[type=text] { flex: 1; min-width: 240px; padding: 10px 14px; }
+.searchbar input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: var(--surface); color: var(--muted); }
+.seg button.on { background: var(--accent); color: #fff; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); }
+.card .num { font-size: 26px; font-weight: 650; letter-spacing: -.5px; }
+.card .lbl { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.charts { display: grid; grid-template-columns: 1.6fr 1fr; gap: 12px; margin-bottom: 22px; }
+@media (max-width: 760px) { .charts { grid-template-columns: 1fr; } }
+.chart-title { font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
+.bars { display: flex; align-items: flex-end; gap: 3px; height: 90px; }
+.bars .b { flex: 1; background: var(--accent); opacity: .85; border-radius: 3px 3px 0 0; min-height: 2px; position: relative; }
+.bars .b:hover { opacity: 1; }
+.bars .b .tip { display: none; position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+  background: var(--text); color: var(--bg); font-size: 11.5px; padding: 3px 8px; border-radius: 6px; white-space: nowrap; z-index: 5; }
+.bars .b:hover .tip { display: block; }
+.hrow { display: flex; align-items: center; gap: 10px; margin: 7px 0; font-size: 12.5px; }
+.hrow .name { width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.hrow .track { flex: 1; height: 8px; background: var(--surface2); border-radius: 5px; overflow: hidden; }
+.hrow .fill { height: 100%; background: var(--accent); border-radius: 5px; }
+.hrow .val { width: 56px; text-align: right; color: var(--faint); }
+.filters { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+.day-h { font-size: 12.5px; color: var(--faint); text-transform: uppercase; letter-spacing: .8px; margin: 22px 0 10px; }
+.sess { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px;
+  margin-bottom: 10px; box-shadow: var(--shadow); cursor: pointer; transition: border-color .15s; }
+.sess:hover { border-color: var(--accent); }
+.sess .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.badge { font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 99px; }
+.badge.claude-code { background: var(--accent-soft); color: var(--accent); }
+.badge.codex { background: var(--user-soft); color: var(--user); }
+.badge.other { background: var(--tool-soft); color: var(--tool); }
+.sess .proj { font-weight: 600; font-size: 14px; }
+.sess .meta { color: var(--faint); font-size: 12.5px; }
+.sess .sum { color: var(--muted); font-size: 13.5px; margin-top: 7px; }
+.tagrow { display: flex; gap: 6px; margin-top: 9px; flex-wrap: wrap; align-items: center; }
+.tag { font-size: 11.5px; background: var(--surface2); border-radius: 99px; padding: 2px 9px; color: var(--muted); }
+.tag b { cursor: pointer; margin-left: 4px; color: var(--faint); font-weight: 600; }
+.tag b:hover { color: var(--text); }
+.addtag { font-size: 11.5px; border: 1px dashed var(--border); border-radius: 99px; padding: 2px 9px;
+  background: none; color: var(--faint); width: 76px; }
+.addtag:focus { border-style: solid; border-color: var(--accent); color: var(--text); }
+.result { border-left: 3px solid var(--accent); border-radius: 4px 14px 14px 4px; }
+.result .snip { color: var(--muted); font-size: 13.5px; margin-top: 6px; word-break: break-word; }
+.result .snip mark { background: var(--accent-soft); color: var(--accent); border-radius: 3px; padding: 0 2px; }
+#overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; z-index: 50; }
+#drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(720px, 94vw); background: var(--bg);
+  z-index: 60; display: none; flex-direction: column; box-shadow: -8px 0 40px rgba(0,0,0,.25); }
+#drawer .dh { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; gap: 10px; align-items: center; background: var(--surface); }
+#drawer .dh .proj { font-weight: 650; }
+#dbody { overflow-y: auto; padding: 18px 20px; flex: 1; }
+.msg { margin-bottom: 14px; max-width: 92%; }
+.msg .who { font-size: 11.5px; font-weight: 650; margin-bottom: 3px; letter-spacing: .4px; text-transform: uppercase; }
+.msg .bubble { border-radius: 14px; padding: 10px 14px; font-size: 13.5px; white-space: pre-wrap; word-break: break-word; border: 1px solid var(--border); }
+.msg.user { margin-left: auto; } .msg.user .who { color: var(--user); text-align: right; }
+.msg.user .bubble { background: var(--user-soft); border-color: transparent; }
+.msg.assistant .who { color: var(--accent); }
+.msg.assistant .bubble { background: var(--surface); }
+.msg.tool .who, .msg.system .who { color: var(--tool); }
+.msg.tool .bubble { background: var(--tool-soft); border-color: transparent; color: var(--muted); font-family: ui-monospace, monospace; font-size: 12px; max-height: 180px; overflow-y: auto; }
+.tcall { font-family: ui-monospace, monospace; font-size: 12px; color: var(--tool); background: var(--tool-soft); border-radius: 8px; padding: 5px 10px; margin-top: 5px; word-break: break-all; }
+.empty { color: var(--faint); text-align: center; padding: 50px 0; }
+.iconbtn { padding: 7px 10px; line-height: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">context<span>hub</span></div>
+    <div class="spacer"></div>
+    <button class="iconbtn" id="themeBtn" title="toggle theme">◐</button>
+  </header>
+
+  <div class="searchbar">
+    <input type="text" id="q" placeholder="Search your entire AI history — keyword, or switch to meaning…">
+    <div class="seg">
+      <button id="mKeyword" class="on">keyword</button>
+      <button id="mSemantic">semantic</button>
+    </div>
+    <button id="goBtn">Search</button>
+  </div>
+
+  <div class="cards" id="cards"></div>
+  <div class="charts">
+    <div class="card"><div class="chart-title" id="actTitle">Activity — messages per day</div><div class="bars" id="bars"></div></div>
+    <div class="card"><div class="chart-title">Top projects</div><div id="projBars"></div></div>
+  </div>
+
+  <div class="filters">
+    <select id="fProvider"><option value="">all providers</option></select>
+    <select id="fProject"><option value="">all projects</option></select>
+    <select id="fTag"><option value="">all tags</option></select>
+    <button id="clearBtn" style="display:none">clear search</button>
+  </div>
+
+  <div id="list"></div>
+</div>
+
+<div id="overlay"></div>
+<div id="drawer">
+  <div class="dh">
+    <span class="badge" id="dBadge"></span>
+    <span class="proj" id="dProj"></span>
+    <span class="meta" id="dMeta" style="color:var(--faint);font-size:12.5px"></span>
+    <div class="spacer"></div>
+    <button class="iconbtn" id="dClose">✕</button>
+  </div>
+  <div id="dbody"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let mode = 'keyword', searching = false;
+
+const theme = localStorage.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+document.documentElement.dataset.theme = theme;
+$('themeBtn').onclick = () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next; localStorage.theme = next;
+};
+
+const api = (path) => fetch(path).then(r => r.json());
+const basename = p => p.split('/').filter(Boolean).pop() || p || 'unknown';
+const badgeCls = p => p === 'claude-code' ? 'claude-code' : (p === 'codex' ? 'codex' : 'other');
+const fmtDay = d => new Date(d + 'T00:00:00').toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'});
+const fmtTime = ts => ts ? new Date(ts).toLocaleTimeString(undefined, {hour:'2-digit', minute:'2-digit'}) : '';
+
+async function loadStats() {
+  const s = await api('/api/stats');
+  $('cards').innerHTML = [
+    [s.messages.toLocaleString(), 'messages'],
+    [s.sessions, 'sessions'],
+    [s.projects, 'projects'],
+    [Object.keys(s.providers).length, 'agents'],
+  ].map(([n, l]) => `<div class="card"><div class="num">${n}</div><div class="lbl">${l}</div></div>`).join('');
+
+  const days = Object.entries(s.per_day).sort((a,b) => a[0] < b[0] ? -1 : 1);
+  const max = Math.max(...days.map(d => d[1]), 1);
+  $('bars').innerHTML = days.map(([d, n]) =>
+    `<div class="b" style="height:${Math.max(2, n / max * 100)}%"><span class="tip">${fmtDay(d)} · ${n.toLocaleString()}</span></div>`).join('');
+
+  const pmax = Math.max(...s.top_projects.map(p => p.messages), 1);
+  $('projBars').innerHTML = s.top_projects.map(p =>
+    `<div class="hrow"><span class="name" title="${esc(p.project)}">${esc(basename(p.project))}</span>
+     <span class="track"><span class="fill" style="width:${p.messages / pmax * 100}%"></span></span>
+     <span class="val">${p.messages.toLocaleString()}</span></div>`).join('');
+}
+
+async function loadFilters() {
+  const projects = await api('/api/projects');
+  $('fProject').innerHTML = '<option value="">all projects</option>' +
+    projects.map(p => `<option value="${esc(p)}">${esc(basename(p))}</option>`).join('');
+}
+
+function sessCard(s) {
+  const tags = (s.tags || []).map(t =>
+    `<span class="tag">${esc(t)}<b data-untag="${esc(t)}" title="remove">✕</b></span>`).join('');
+  return `<div class="sess" data-sid="${esc(s.session_id)}" data-provider="${esc(s.provider)}"
+       data-proj="${esc(s.project_path)}" data-last="${esc(s.last_at)}">
+    <div class="top">
+      <span class="badge ${badgeCls(s.provider)}">${esc(s.provider)}</span>
+      <span class="proj">${esc(basename(s.project_path))}</span>
+      <span class="meta">${fmtTime(s.last_at)} · ${s.message_count} messages</span>
+    </div>
+    ${s.summary ? `<div class="sum">${esc(s.summary)}</div>` : ''}
+    <div class="tagrow">${tags}<input class="addtag" placeholder="+ tag" data-tagin></div>
+  </div>`;
+}
+
+async function loadTimeline() {
+  searching = false; $('clearBtn').style.display = 'none';
+  const params = new URLSearchParams();
+  if ($('fProject').value) params.set('project', $('fProject').value);
+  if ($('fProvider').value) params.set('provider', $('fProvider').value);
+  if ($('fTag').value) params.set('tag', $('fTag').value);
+  const sessions = await api('/api/sessions?' + params);
+
+  const providers = [...new Set(sessions.map(s => s.provider))];
+  if ($('fProvider').options.length <= 1)
+    $('fProvider').innerHTML = '<option value="">all providers</option>' +
+      providers.map(p => `<option>${esc(p)}</option>`).join('');
+  const allTags = [...new Set(sessions.flatMap(s => s.tags || []))].sort();
+  const cur = $('fTag').value;
+  $('fTag').innerHTML = '<option value="">all tags</option>' + allTags.map(t => `<option${t===cur?' selected':''}>${esc(t)}</option>`).join('');
+
+  if (!sessions.length) { $('list').innerHTML = '<div class="empty">No sessions match.</div>'; return; }
+  let html = '', day = '';
+  for (const s of sessions) {
+    const d = (s.last_at || '').slice(0, 10);
+    if (d !== day) { day = d; html += `<div class="day-h">${d ? fmtDay(d) : 'undated'}</div>`; }
+    html += sessCard(s);
+  }
+  $('list').innerHTML = html;
+}
+
+async function runSearch() {
+  const q = $('q').value.trim();
+  if (!q) return loadTimeline();
+  searching = true; $('clearBtn').style.display = '';
+  $('list').innerHTML = '<div class="empty">Searching…</div>';
+  const params = new URLSearchParams({q, mode});
+  if ($('fProject').value) params.set('project', $('fProject').value);
+  if ($('fProvider').value) params.set('provider', $('fProvider').value);
+  const results = await api('/api/search?' + params);
+  if (!results.length) { $('list').innerHTML = '<div class="empty">Nothing found.</div>'; return; }
+  const words = mode === 'keyword' ? q.toLowerCase().split(/\s+/).filter(w => w.length > 2) : [];
+  $('list').innerHTML = `<div class="day-h">${results.length} results · ${mode}</div>` + results.map(m => {
+    let snip = esc(m.content.slice(0, 360));
+    for (const w of words) snip = snip.replace(new RegExp('(' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi'), '<mark>$1</mark>');
+    return `<div class="sess result" data-sid="${esc(m.session_id)}" data-provider="${esc(m.provider)}"
+        data-proj="${esc(m.project_path)}" data-last="${esc(m.timestamp)}">
+      <div class="top">
+        <span class="badge ${badgeCls(m.provider)}">${esc(m.provider)}</span>
+        <span class="proj">${esc(basename(m.project_path))}</span>
+        <span class="meta">${(m.timestamp || '').slice(0, 10)} · ${esc(m.role)}</span>
+      </div>
+      <div class="snip">${snip}</div>
+    </div>`;
+  }).join('');
+}
+
+async function openSession(sid, provider, proj, last) {
+  $('dBadge').className = 'badge ' + badgeCls(provider); $('dBadge').textContent = provider;
+  $('dProj').textContent = basename(proj); $('dMeta').textContent = (last || '').slice(0, 10);
+  $('overlay').style.display = 'block'; $('drawer').style.display = 'flex';
+  $('dbody').innerHTML = '<div class="empty">Loading…</div>';
+  const msgs = await api('/api/session/' + encodeURIComponent(sid));
+  $('dbody').innerHTML = msgs.map(m => {
+    const calls = m.tool_calls.map(t => `<div class="tcall">▸ ${esc(t.name)} ${esc(t.input.slice(0, 160))}</div>`).join('');
+    const body = m.content ? `<div class="bubble">${esc(m.content)}</div>` : '';
+    return `<div class="msg ${esc(m.role)}"><div class="who">${esc(m.role)} · ${fmtTime(m.timestamp)}</div>${body}${calls}</div>`;
+  }).join('') || '<div class="empty">Empty session.</div>';
+}
+function closeDrawer() { $('overlay').style.display = 'none'; $('drawer').style.display = 'none'; }
+
+$('list').onclick = async e => {
+  const untag = e.target.closest('[data-untag]');
+  const card = e.target.closest('.sess');
+  if (!card) return;
+  if (untag) {
+    e.stopPropagation();
+    await fetch('/api/tags', {method: 'DELETE', body: JSON.stringify({session_id: card.dataset.sid, tag: untag.dataset.untag})});
+    return searching ? runSearch() : loadTimeline();
+  }
+  if (e.target.matches('[data-tagin]')) return;
+  openSession(card.dataset.sid, card.dataset.provider, card.dataset.proj, card.dataset.last);
+};
+$('list').onkeydown = async e => {
+  if (!e.target.matches('[data-tagin]') || e.key !== 'Enter' || !e.target.value.trim()) return;
+  const card = e.target.closest('.sess');
+  await fetch('/api/tags', {method: 'POST', body: JSON.stringify({session_id: card.dataset.sid, tag: e.target.value})});
+  loadTimeline();
+};
+
+$('mKeyword').onclick = () => { mode = 'keyword'; $('mKeyword').classList.add('on'); $('mSemantic').classList.remove('on'); if ($('q').value) runSearch(); };
+$('mSemantic').onclick = () => { mode = 'semantic'; $('mSemantic').classList.add('on'); $('mKeyword').classList.remove('on'); if ($('q').value) runSearch(); };
+$('goBtn').onclick = runSearch;
+$('q').onkeydown = e => { if (e.key === 'Enter') runSearch(); };
+$('clearBtn').onclick = () => { $('q').value = ''; loadTimeline(); };
+$('fProject').onchange = $('fProvider').onchange = $('fTag').onchange = () => searching ? runSearch() : loadTimeline();
+$('overlay').onclick = $('dClose').onclick = closeDrawer;
+document.onkeydown = e => { if (e.key === 'Escape') closeDrawer(); };
+
+loadStats(); loadFilters(); loadTimeline();
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "contexthub-ui",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "contexthub", "ui", "--no-browser", "--port", "8378"],
+      "port": 8378
+    }
+  ]
+}

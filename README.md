@@ -33,7 +33,13 @@ uv run contexthub embed                   # build vectors for semantic search
 uv run contexthub search "auth bug"       # keyword search from the terminal
 uv run contexthub search --semantic "that login token problem"
 uv run contexthub recent                  # recent sessions with summaries
+uv run contexthub ui                      # local web UI (127.0.0.1 only)
 ```
+
+The web UI shows your whole AI history visually: activity charts, a
+session timeline grouped by day with summaries, keyword + semantic
+search, project/provider/tag filters, full conversation replay, session
+tagging, and light/dark mode. Read-only over transcripts by design.
 
 Secrets (API keys, tokens, JWTs, private keys, env assignments) are
 redacted at ingest. Embeddings run fully locally (fastembed ONNX,
@@ -88,6 +94,6 @@ tree work" or "what did the other agents do in this repo recently?"
 Working: Claude Code + Codex adapters, SQLite/FTS5 store, secret
 redaction at ingest, semantic search (sqlite-vec + local embeddings),
 per-session summaries (heuristic, refreshed hourly), backfill, live
-watcher, launchd services, MCP server (search_context / semantic_search /
-get_session / recent_activity).
+watcher, launchd services, cross-machine sync, web UI, MCP server
+(search_context / semantic_search / get_session / recent_activity).
 Stub: Gemini adapter (no local data to verify against yet).

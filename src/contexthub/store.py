@@ -59,6 +59,12 @@ CREATE TABLE IF NOT EXISTS summaries (
     message_count INTEGER NOT NULL,
     generator     TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS tags (
+    session_id TEXT NOT NULL,
+    tag        TEXT NOT NULL,
+    PRIMARY KEY (session_id, tag)
+);
 """
 
 _MSG_COLS = "id, provider, session_id, project_path, role, content, timestamp, tool_calls, raw"
@@ -81,7 +87,9 @@ def _row_to_message(row: sqlite3.Row) -> Message:
 class Store:
     def __init__(self, db_path: Path = DEFAULT_DB_PATH) -> None:
         db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(db_path)
+        # check_same_thread off: access is serialized by design (single async
+        # loop in the web UI / MCP server, single flush thread in the watcher)
+        self.db = sqlite3.connect(db_path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(_SCHEMA)
@@ -242,6 +250,57 @@ class Store:
             if len(out) >= limit:
                 break
         return out
+
+    def add_tag(self, session_id: str, tag: str) -> None:
+        with self.db:
+            self.db.execute("INSERT OR IGNORE INTO tags (session_id, tag) VALUES (?,?)",
+                            (session_id, tag.strip().lower()))
+
+    def remove_tag(self, session_id: str, tag: str) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM tags WHERE session_id = ? AND tag = ?",
+                            (session_id, tag.strip().lower()))
+
+    def tags_for(self, session_ids: list[str]) -> dict[str, list[str]]:
+        if not session_ids:
+            return {}
+        marks = ",".join("?" * len(session_ids))
+        out: dict[str, list[str]] = {}
+        for r in self.db.execute(
+            f"SELECT session_id, tag FROM tags WHERE session_id IN ({marks}) ORDER BY tag",
+            session_ids,
+        ):
+            out.setdefault(r["session_id"], []).append(r["tag"])
+        return out
+
+    def projects(self) -> list[str]:
+        return [r[0] for r in self.db.execute(
+            "SELECT DISTINCT project_path FROM messages WHERE project_path != '' ORDER BY project_path")]
+
+    def stats(self, days: int = 30) -> dict:
+        one = lambda sql: self.db.execute(sql).fetchone()[0]  # noqa: E731
+        per_day = {
+            r["d"]: r["n"] for r in self.db.execute(
+                "SELECT substr(timestamp, 1, 10) AS d, COUNT(*) AS n FROM messages "
+                "WHERE d != '' GROUP BY d ORDER BY d DESC LIMIT ?", (days,))
+        }
+        providers = {
+            r["provider"]: r["n"] for r in self.db.execute(
+                "SELECT provider, COUNT(*) AS n FROM messages GROUP BY provider ORDER BY n DESC")
+        }
+        top_projects = [
+            {"project": r["project_path"], "messages": r["n"]} for r in self.db.execute(
+                "SELECT project_path, COUNT(*) AS n FROM messages WHERE project_path != '' "
+                "GROUP BY project_path ORDER BY n DESC LIMIT 8")
+        ]
+        return {
+            "messages": one("SELECT COUNT(*) FROM messages"),
+            "sessions": one("SELECT COUNT(DISTINCT session_id) FROM messages"),
+            "projects": one("SELECT COUNT(DISTINCT project_path) FROM messages WHERE project_path != ''"),
+            "per_day": per_day,
+            "providers": providers,
+            "top_projects": top_projects,
+        }
 
     def file_unchanged(self, path: Path) -> bool:
         try:
