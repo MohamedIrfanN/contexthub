@@ -1,106 +1,153 @@
 # contexthub
 
 A shared context layer for AI coding agents. Ingests chat history from
-Claude Code, Codex CLI, and Gemini CLI into one local SQLite store, and
-exposes it back to every agent through an MCP server — so Codex can see
-what Claude Code did in a repo, and vice versa.
+Claude Code and Codex CLI into one local SQLite store, and exposes it
+back to every agent through an MCP server — so Codex can see what
+Claude Code did in a repo, and vice versa. Fully local: no server, no
+accounts, nothing leaves your machine.
 
 ## How it works
 
 ```
-provider logs ──> adapters ──> normalizer ──> SQLite (FTS5) ──> MCP server / CLI
-(~/.claude, ~/.codex, ~/.gemini)                                      │
-        ▲                                                             │
-        └────────────── any agent recalls shared context ◄───────────┘
+ ~/.claude          ~/.codex            (encrypted: Antigravity — skipped)
+     │                  │
+     ▼                  ▼
+  adapters ──> redaction ──> SQLite store ──> hourly refresh adds
+  (watcher ingests live)     (FTS5 keyword     embeddings + summaries
+                              + sqlite-vec)
+                                  │
+          ┌───────────────────────┼──────────────────────┐
+          ▼                       ▼                      ▼
+     MCP server              web UI (:8377)             CLI
+  (agents recall          timeline · charts ·      search · recent ·
+   shared context)        search · setup wizard    sync · service …
 ```
 
 - **Adapters** (`src/contexthub/adapters/`) — one parser per provider's
-  on-disk format. All emit the same normalized `Message`.
-- **Store** (`store.py`) — SQLite + FTS5 full-text index. Single file,
-  no server.
-- **Watcher** (`watcher.py`) — watchdog-based live ingestion as you chat.
-- **MCP server** (`mcp_server.py`) — exposes `search_context`,
-  `get_session`, `recent_activity` tools to any MCP-capable agent.
-- **CLI** (`cli.py`) — `contexthub ingest | watch | search | serve`.
+  on-disk format; all emit the same normalized `Message`. Adding a tool
+  = one new adapter file.
+- **Redaction** (`redact.py`) — API keys, tokens, JWTs, private keys and
+  env-style secrets are replaced with `[REDACTED:<kind>]` at ingest;
+  nothing downstream ever sees a live credential.
+- **Store** (`store.py`) — one SQLite file at `~/.contexthub/contexthub.db`:
+  FTS5 keyword index, sqlite-vec vectors, session summaries, tags.
+  Stable message ids make every ingest/import idempotent.
+- **Semantic search** (`embed.py`) — local fastembed (bge-small ONNX)
+  vectors, so "that login token problem" finds "auth header expired".
+- **Summaries** (`summarize.py`) — heuristic one-paragraph summary per
+  session (intent / files touched / outcome), refreshed as sessions grow.
+- **Watcher + services** (`watcher.py`, `service.py`) — live ingestion
+  within seconds, installed as launchd agents that start at login.
+- **Sync** (`sync.py`) — share context across machines via any synced
+  folder.
+- **MCP server** (`mcp_server.py`) — tools: `search_context`,
+  `semantic_search`, `get_session`, `recent_activity`.
+- **Web UI** (`web.py` + `static/`) — the whole system, visual,
+  including a setup wizard and control panel.
 
-## Setup
+## Quick start
 
 ```sh
 uv sync
-uv run contexthub ingest                  # backfill existing history
-uv run contexthub watch                   # keep ingesting live (leave running)
-uv run contexthub embed                   # build vectors for semantic search
-uv run contexthub search "auth bug"       # keyword search from the terminal
-uv run contexthub search --semantic "that login token problem"
-uv run contexthub recent                  # recent sessions with summaries
-uv run contexthub ui                      # local web UI (127.0.0.1 only)
+uv run contexthub ui
 ```
 
-The web UI shows your whole AI history visually: activity charts, a
-session timeline grouped by day with summaries, keyword + semantic
-search, project/provider/tag filters, full conversation replay, session
-tagging, and light/dark mode. Read-only over transcripts by design.
+That opens the web UI at `http://127.0.0.1:8377` (localhost only). On a
+fresh machine it boots into the **setup wizard**: five self-verifying
+steps — detect your AI tools, import history, build vectors, install
+background services, connect your agents (in-app MCP registration). No
+other terminal commands needed.
 
-The ⚙ setup & control panel onboards without a terminal (detect tools,
-import, build vectors, install services, connect agents via in-app MCP
-registration) and tears down the same way: pause/resume the watcher,
+The dashboard shows activity charts, a session timeline grouped by day
+with summaries, keyword + semantic search, project/provider/tag filters,
+full conversation replay, session tagging, and light/dark mode.
+Transcripts are read-only by design — tags are the only mutable thing.
+
+The same ⚙ panel is the off-switch: pause/resume the watcher,
 disconnect agents, uninstall services, or delete all contexthub data
-(type-to-confirm; source transcripts are never touched). Every step
-verifies itself by reading real local state.
+(type-to-confirm). Your source transcripts in `~/.claude` and
+`~/.codex` are only ever read — never modified, never deleted.
 
-Secrets (API keys, tokens, JWTs, private keys, env assignments) are
-redacted at ingest. Embeddings run fully locally (fastembed ONNX,
-bge-small); nothing leaves your machine.
+## CLI reference
+
+Everything the UI does is also a command:
+
+```sh
+uv run contexthub ingest                # one-shot backfill of all history
+uv run contexthub watch                 # live ingestion (foreground)
+uv run contexthub embed                 # build vectors for semantic search
+uv run contexthub summarize             # (re)summarize new/grown sessions
+uv run contexthub refresh               # embed + summarize (the hourly job)
+uv run contexthub search "auth bug"     # keyword search
+uv run contexthub search --semantic "that login token problem"
+uv run contexthub recent                # recent sessions with summaries
+uv run contexthub ui [--port N]         # web UI (binds 127.0.0.1 only)
+uv run contexthub serve                 # MCP server on stdio
+uv run contexthub service install|status|uninstall   # launchd services
+uv run contexthub sync <dir>            # two-way sync via a shared folder
+uv run contexthub export <file> [--full] / import <file>
+```
+
+## Background services (macOS)
+
+`service install` (or the wizard's step 4) sets up two launchd agents:
+`com.contexthub.watch` (live ingestion, kept alive, starts at login) and
+`com.contexthub.embed` (hourly embed + summarize). They run from a
+dedicated venv at `~/.contexthub/venv` because launchd can't read
+TCC-protected folders like `~/Documents` — re-run `service install`
+after code changes to redeploy. Logs: `~/.contexthub/logs/`.
+
+## Connecting agents (MCP)
+
+Easiest: the wizard's **Connect Claude Code / Connect Codex** buttons.
+They use each tool's own CLI when available (`claude mcp add`,
+`codex mcp add`) and otherwise merge a single entry into the tool's
+config with a timestamped backup first. Restart open agent sessions
+afterwards, then ask one: *"what's in my shared context?"*
+
+Manual equivalent (the registered command is the deployed venv binary):
+
+```sh
+claude mcp add --scope user contexthub -- ~/.contexthub/venv/bin/contexthub serve
+```
+
+```toml
+# ~/.codex/config.toml
+[mcp_servers.contexthub]
+command = "/Users/<you>/.contexthub/venv/bin/contexthub"
+args = ["serve"]
+```
 
 ## Sync across machines
 
-No server — any synced folder (iCloud, Syncthing, NAS, git repo) works
-as transport. Each machine appends its new messages to `<hostname>.jsonl`
-and imports the others'. Idempotent both ways; imported messages get
-embedded and summarized by the next hourly refresh.
+No server — any synced folder (iCloud, Syncthing, NAS, a git repo) is
+the transport. Each machine appends its new messages to
+`<hostname>.jsonl` and imports the others'. Idempotent both ways; an
+`origin` column stops imported messages from echoing back out.
+Embeddings and summaries are derived data — the importing machine's
+hourly refresh regenerates them. Exports contain only redacted messages.
+
+## Stopping and uninstalling
+
+The ⚙ control panel does all of this clickably; terminal equivalents:
 
 ```sh
-uv run contexthub sync ~/Sync/contexthub          # two-way via shared folder
-uv run contexthub export bundle.jsonl.gz --full   # or move bundles manually
-uv run contexthub import bundle.jsonl.gz
+launchctl bootout gui/$(id -u)/com.contexthub.watch   # pause until next login
+uv run contexthub service uninstall                   # remove services for good
+claude mcp remove --scope user contexthub             # disconnect Claude Code
+codex mcp remove contexthub                           # disconnect Codex
+rm -rf ~/.contexthub                                  # delete db, vectors, logs, venv
 ```
 
-## Run as a background service (macOS)
-
-```sh
-uv run contexthub service install     # watcher at login + hourly embed
-uv run contexthub service status
-uv run contexthub service uninstall
-```
-
-Services run from a dedicated venv at `~/.contexthub/venv` (launchd
-can't read TCC-protected folders like ~/Documents). Re-run
-`service install` after pulling code changes. Logs: `~/.contexthub/logs/`.
-
-## Register the MCP server
-
-Claude Code:
-
-```sh
-claude mcp add contexthub -- uv run --directory /Users/irfan/Documents/Others/Context contexthub serve
-```
-
-Codex CLI (`~/.codex/config.toml`):
-
-```toml
-[mcp_servers.contexthub]
-command = "uv"
-args = ["run", "--directory", "/Users/irfan/Documents/Others/Context", "contexthub", "serve"]
-```
-
-Then ask any agent things like "search our shared context for the merkle
-tree work" or "what did the other agents do in this repo recently?"
+Source transcripts are untouched by all of the above — re-running the
+wizard rebuilds everything from them.
 
 ## Status
 
-Working: Claude Code + Codex adapters, SQLite/FTS5 store, secret
-redaction at ingest, semantic search (sqlite-vec + local embeddings),
-per-session summaries (heuristic, refreshed hourly), backfill, live
-watcher, launchd services, cross-machine sync, web UI, MCP server
+Working: Claude Code + Codex adapters, secret redaction at ingest,
+SQLite/FTS5 + sqlite-vec store, semantic search (local embeddings),
+per-session summaries, live watcher, launchd services, cross-machine
+sync, web UI with setup wizard + control panel, MCP server
 (search_context / semantic_search / get_session / recent_activity).
-Stub: Gemini adapter (no local data to verify against yet).
+Stub: Gemini adapter — no parseable local data yet (Antigravity
+conversations are encrypted at rest). Tests: `uv run pytest` (47).
