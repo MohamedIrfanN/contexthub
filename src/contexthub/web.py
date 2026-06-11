@@ -115,7 +115,8 @@ async def api_projects(request: Request) -> JSONResponse:
 
 async def api_setup_status(request: Request) -> JSONResponse:
     from contexthub import setup_steps
-    return JSONResponse(setup_steps.status(_get_store()))
+    light = request.query_params.get("light") == "1"
+    return JSONResponse(setup_steps.status(_get_store(), light=light))
 
 
 async def api_setup_run(request: Request) -> JSONResponse:

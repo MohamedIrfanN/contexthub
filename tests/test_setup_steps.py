@@ -108,3 +108,5 @@ def test_status_shape_and_run_step(tmp_path, configs, monkeypatch):
     assert s["history"] == {"ok": True, "messages": 1, "newest": "2026-06-11T10:00:00Z"}
     assert s["mcp"]["claude"] is False
     assert setup_steps.run_step("nonsense") is False
+    light = setup_steps.status(store, light=True)
+    assert set(light) == {"history", "services", "mcp", "tasks"}

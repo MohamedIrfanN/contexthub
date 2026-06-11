@@ -222,17 +222,22 @@ def delete_data() -> None:
         shutil.rmtree(DATA_DIR, ignore_errors=True)
 
 
-def status(store: Store) -> dict:
+def status(store: Store, light: bool = False) -> dict:
+    """Full status drives the wizard. light=True skips the expensive checks
+    (provider file scans, unembedded count) — enough for the dashboard's
+    system bar, cheap enough to poll."""
     with _lock:
         tasks = {k: dict(v) for k, v in _tasks.items()}
-    return {
-        "providers": check_providers(),
+    out = {
         "history": check_history(store),
-        "embeddings": check_embeddings(store),
         "services": check_services(),
         "mcp": check_mcp(),
         "tasks": tasks,
     }
+    if not light:
+        out["providers"] = check_providers()
+        out["embeddings"] = check_embeddings(store)
+    return out
 
 
 def _run_in_thread(step: str, target) -> None:

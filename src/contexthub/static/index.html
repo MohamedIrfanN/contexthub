@@ -97,9 +97,6 @@ button:hover { border-color: var(--accent); }
 .tcall { font-family: ui-monospace, monospace; font-size: 12px; color: var(--tool); background: var(--tool-soft); border-radius: 8px; padding: 5px 10px; margin-top: 5px; word-break: break-all; }
 .empty { color: var(--faint); text-align: center; padding: 50px 0; }
 .iconbtn { padding: 7px 10px; line-height: 1; }
-#banner { display: none; background: var(--tool-soft); color: var(--tool); border: 1px solid var(--border);
-  border-radius: 12px; padding: 10px 16px; margin-bottom: 16px; font-size: 13.5px; }
-#banner a { color: inherit; font-weight: 650; cursor: pointer; text-decoration: underline; }
 #wizard { display: none; max-width: 640px; margin: 0 auto; }
 #wizard h1 { font-size: 24px; letter-spacing: -.4px; margin: 30px 0 6px; }
 #wizard .sub { color: var(--muted); margin-bottom: 26px; }
@@ -155,7 +152,14 @@ code { font-family: ui-monospace, monospace; font-size: 12px; background: var(--
   </div>
 
   <div id="dash">
-  <div id="banner"></div>
+  <div class="card" id="dashbar" style="display:none;margin-bottom:16px;padding:10px 16px">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <span id="dashdot" style="width:10px;height:10px;border-radius:50%;flex-shrink:0"></span>
+      <span id="dashtext" style="font-size:13px;color:var(--muted)"></span>
+      <div class="spacer"></div>
+      <span id="dashbtns" style="display:flex;gap:8px;align-items:center"></span>
+    </div>
+  </div>
 
   <div class="searchbar">
     <input type="text" id="q" placeholder="Search your entire AI history — keyword, or switch to meaning…">
@@ -373,26 +377,38 @@ function ageOf(ts) {
   return 'just now';
 }
 
-function renderSysbar(s, run) {
+function renderBar(prefix, s, run, extraHtml) {
   const svc = s.services;
   const live = svc.ok, paused = svc.paused;
   const state = live ? 'running' : (paused ? 'paused' : (svc.installed ? 'degraded' : 'not installed'));
-  $('sysbar').style.display = 'block';
-  $('sysdot').style.background = live ? '#1d9e75' : (paused ? '#ef9f27' : '#e24b4a');
-  $('systext').innerHTML =
+  $(prefix + 'bar').style.display = 'block';
+  $(prefix + 'dot').style.background = live ? '#1d9e75' : (paused ? '#ef9f27' : '#e24b4a');
+  $(prefix + 'text').innerHTML =
     `system ${esc(state)} · ${s.history.messages.toLocaleString()} messages · newest ${esc(ageOf(s.history.newest))}` +
     ` · agents ${s.mcp.claude ? '✓' : '✗'}${s.mcp.codex ? '✓' : '✗'}`;
   const busy = run('start-services') || run('stop-services');
-  $('sysbtns').innerHTML = live
+  $(prefix + 'btns').innerHTML = (live
     ? `<button class="b2" data-run="stop-services" ${busy ? 'disabled' : ''}>${busy ? 'Working…' : 'Stop system'}</button>`
-    : `<button style="background:var(--accent);color:#fff;border:0" data-run="start-services" ${busy ? 'disabled' : ''}>${busy ? 'Working…' : 'Start system'}</button>`;
+    : `<button style="background:var(--accent);color:#fff;border:0" data-run="start-services" ${busy ? 'disabled' : ''}>${busy ? 'Working…' : 'Start system'}</button>`)
+    + (extraHtml || '');
+}
+
+let dashTimer = null;
+async function refreshDashbar() {
+  const s = await api('/api/setup/status?light=1');
+  const run = k => (s.tasks[k] || {}).running;
+  const incomplete = !s.services.ok || !s.mcp.ok;
+  renderBar('dash', s, run,
+    incomplete ? `<a id="fixLink" style="font-size:13px;cursor:pointer;color:var(--accent);font-weight:650">finish setup →</a>` : '');
+  const link = document.getElementById('fixLink');
+  if (link) link.onclick = showWizard;
 }
 
 function renderWizard(s) {
   const t = s.tasks || {};
   const run = k => (t[k] || {}).running;
   const err = k => (t[k] || {}).error ? `<div class="err">${esc(t[k].error)}</div>` : '';
-  renderSysbar(s, run);
+  renderBar('sys', s, run);
   const states = [];
   let activeSeen = false;
   for (const ok of [s.providers.ok, s.history.ok, s.embeddings.ok, s.services.ok, s.mcp.ok]) {
@@ -453,6 +469,7 @@ async function pollWizard() {
 }
 
 function showWizard() {
+  clearInterval(dashTimer); dashTimer = null;
   $('dash').style.display = 'none'; $('wizard').style.display = 'block';
   pollWizard();
   wizardTimer = setInterval(pollWizard, 2000);
@@ -461,6 +478,8 @@ function showDash() {
   clearInterval(wizardTimer); wizardTimer = null;
   $('wizard').style.display = 'none'; $('dash').style.display = 'block';
   loadStats(); loadFilters(); loadTimeline();
+  refreshDashbar();
+  dashTimer = setInterval(refreshDashbar, 10000);
 }
 
 $('wizard').onclick = async e => {
@@ -479,18 +498,18 @@ $('wizard').onclick = async e => {
 $('setupBtn').onclick = showWizard;
 $('toDash').onclick = showDash;
 
+$('dashbar').onclick = async e => {
+  const btn = e.target.closest('[data-run]');
+  if (!btn) return;
+  btn.disabled = true; btn.textContent = 'Working…';
+  await fetch('/api/setup/run/' + btn.dataset.run, {method: 'POST'});
+  for (const ms of [1500, 4000, 8000]) setTimeout(refreshDashbar, ms);
+};
+
 async function boot() {
-  const s = await api('/api/setup/status');
+  const s = await api('/api/setup/status?light=1');
   if (!s.history.ok) return showWizard();
   showDash();
-  const missing = [];
-  if (!s.services.ok) missing.push('background services not running');
-  if (!s.mcp.ok) missing.push('agents not fully connected');
-  if (missing.length) {
-    $('banner').style.display = 'block';
-    $('banner').innerHTML = `Setup incomplete: ${missing.join(' · ')} — <a id="fixLink">finish setup</a>`;
-    document.getElementById('fixLink').onclick = showWizard;
-  }
 }
 boot();
 </script>
