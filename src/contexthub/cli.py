@@ -1,22 +1,56 @@
 """CLI entry point: contexthub <command>.
 
-Commands:
-    ingest   one-shot backfill of all provider history
-    watch    live ingestion (runs backfill first, then watches)
-    search   query the store from the terminal
-    serve    start the MCP server (stdio)
+Lifecycle: start | stop | status (one word each — services are the only
+persistent parts; the UI and MCP server are on-demand).
+Data: ingest | watch | embed | summarize | refresh | search | recent.
+Sharing: sync | export | import.  Surfaces: ui | serve.  Admin: service.
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
 
 from contexthub.store import Store
+
+
+def _age(iso_ts: str) -> str:
+    try:
+        then = datetime.datetime.fromisoformat(iso_ts.replace("Z", "+00:00"))
+        seconds = (datetime.datetime.now(datetime.timezone.utc) - then).total_seconds()
+    except ValueError:
+        return "unknown"
+    for unit, span in (("d", 86400), ("h", 3600), ("m", 60)):
+        if seconds >= span:
+            return f"{int(seconds // span)}{unit} ago"
+    return "just now"
+
+
+def format_status(s: dict, newest: str) -> str:
+    svc = s["services"]
+    watch = svc["states"]["watch"]
+    refresh = ("scheduled (hourly)" if svc["states"]["embed"] == "not running"
+               else svc["states"]["embed"])
+    if svc["paused"]:
+        watch = refresh = "paused"
+    elif not svc["installed"]:
+        watch = refresh = "not installed"
+    tick = lambda ok: "✓" if ok else "✗"  # noqa: E731
+    emb = s["embeddings"]
+    return "\n".join([
+        f"services:    watcher {watch} · refresh {refresh}",
+        f"store:       {s['history']['messages']:,} messages · newest {_age(newest)}",
+        f"embeddings:  {emb['vectors']:,} vectors · {emb['pending']:,} pending",
+        f"agents:      claude-code {tick(s['mcp']['claude'])} · codex {tick(s['mcp']['codex'])}",
+    ])
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="contexthub", description="shared context layer for AI coding agents")
     sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("start", help="start the background services (install if needed)")
+    sub.add_parser("stop", help="stop the background services until next login")
+    sub.add_parser("status", help="one-screen system status")
     sub.add_parser("ingest", help="backfill all provider history")
     sub.add_parser("watch", help="backfill, then ingest live as you chat")
     sub.add_parser("embed", help="embed messages that have no vector yet")
@@ -50,6 +84,10 @@ def main() -> None:
         from contexthub import service as svc
         getattr(svc, args.action)()
         return
+    if args.command in ("start", "stop"):
+        from contexthub import service as svc
+        getattr(svc, args.command)()
+        return
 
     if args.command == "serve":
         from contexthub.mcp_server import serve
@@ -61,7 +99,11 @@ def main() -> None:
         return
 
     store = Store()
-    if args.command == "ingest":
+    if args.command == "status":
+        from contexthub.setup_steps import status as setup_status
+        newest = store.db.execute("SELECT MAX(timestamp) FROM messages").fetchone()[0] or ""
+        print(format_status(setup_status(store), newest))
+    elif args.command == "ingest":
         from contexthub.ingest import ingest_all
         for provider, count in ingest_all(store).items():
             print(f"{provider:>12}: {count} new messages")

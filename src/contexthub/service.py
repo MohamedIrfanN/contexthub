@@ -72,6 +72,18 @@ def _launchctl(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["launchctl", *args], capture_output=True, text=True)
 
 
+def _bootstrap_with_retry(label: str, path: Path) -> bool:
+    # bootout of a running (KeepAlive) job is async; bootstrap fails
+    # until the old instance is fully gone
+    for _ in range(10):
+        result = _launchctl("bootstrap", _domain(), str(path))
+        if result.returncode == 0:
+            return True
+        time.sleep(0.5)
+    print(f"FAILED to start {label}: {result.stderr.strip()}")
+    return False
+
+
 def install() -> None:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     AGENTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -80,17 +92,33 @@ def install() -> None:
         path = AGENTS_DIR / f"{label}.plist"
         _launchctl("bootout", f"{_domain()}/{label}")  # ignore failure: not loaded yet
         path.write_bytes(plistlib.dumps(plist))
-        for attempt in range(10):
-            # bootout of a running (KeepAlive) job is async; bootstrap fails
-            # until the old instance is fully gone
-            result = _launchctl("bootstrap", _domain(), str(path))
-            if result.returncode == 0:
-                print(f"installed + started {label}")
-                break
-            time.sleep(0.5)
-        else:
-            print(f"FAILED to start {label}: {result.stderr.strip()}")
+        if _bootstrap_with_retry(label, path):
+            print(f"installed + started {label}")
     print(f"logs: {LOG_DIR}")
+
+
+def start() -> None:
+    """Make the system live: bootstrap both services from their plists,
+    or do a full install if they were never installed."""
+    plists = {label: AGENTS_DIR / f"{label}.plist" for label in (WATCH_LABEL, EMBED_LABEL)}
+    if not all(p.exists() for p in plists.values()):
+        install()
+        return
+    for label, path in plists.items():
+        if state(label) == "running":
+            print(f"{label}: already running")
+        elif _bootstrap_with_retry(label, path):
+            print(f"started {label}")
+
+
+def stop() -> None:
+    """Pause the system: unload both services now. Plists stay in place,
+    so the services return at next login (use `service uninstall` to
+    remove them for good)."""
+    for label in (WATCH_LABEL, EMBED_LABEL):
+        _launchctl("bootout", f"{_domain()}/{label}")
+        print(f"stopped {label}")
+    print("note: services return at next login; `contexthub service uninstall` removes them")
 
 
 def uninstall() -> None:

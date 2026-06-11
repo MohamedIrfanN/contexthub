@@ -73,6 +73,9 @@ disconnect agents, uninstall services, or delete all contexthub data
 Everything the UI does is also a command:
 
 ```sh
+uv run contexthub start                 # start the background services
+uv run contexthub stop                  # stop them until next login
+uv run contexthub status                # one-screen system status
 uv run contexthub ingest                # one-shot backfill of all history
 uv run contexthub watch                 # live ingestion (foreground)
 uv run contexthub embed                 # build vectors for semantic search
@@ -132,7 +135,8 @@ hourly refresh regenerates them. Exports contain only redacted messages.
 The ⚙ control panel does all of this clickably; terminal equivalents:
 
 ```sh
-launchctl bootout gui/$(id -u)/com.contexthub.watch   # pause until next login
+uv run contexthub stop                                # pause until next login
+uv run contexthub start                               # bring it back
 uv run contexthub service uninstall                   # remove services for good
 claude mcp remove --scope user contexthub             # disconnect Claude Code
 codex mcp remove contexthub                           # disconnect Codex
