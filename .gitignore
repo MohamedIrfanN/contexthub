@@ -13,3 +13,4 @@ data/
 .claude/settings.local.json
 *.jsonl
 *.jsonl.gz
+.claude/
