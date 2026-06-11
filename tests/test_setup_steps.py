@@ -98,6 +98,32 @@ def test_delete_data_requires_confirmation(tmp_path, configs, monkeypatch):
     assert not data.exists()
 
 
+def test_embeddings_maintained_by_plist_not_load_state(tmp_path, monkeypatch):
+    from contexthub.service import EMBED_LABEL
+    from contexthub.store import EMBED_DIM
+
+    store = Store(tmp_path / "e.db")
+    if not store.vec_enabled:
+        pytest.skip("sqlite-vec unavailable")
+    store.insert_messages([
+        Message(id="m1", provider="claude-code", session_id="s", project_path="/r",
+                role="user", content="x" * 50, timestamp="2026-06-11T10:00:00Z"),
+        Message(id="m2", provider="claude-code", session_id="s", project_path="/r",
+                role="user", content="y" * 50, timestamp="2026-06-11T10:01:00Z"),
+    ])
+    rowid = store.unembedded()[0][0]
+    store.insert_vectors([(rowid, [0.0] * EMBED_DIM)])  # 1 embedded, 1 pending
+
+    agents = tmp_path / "agents"
+    agents.mkdir()
+    monkeypatch.setattr(setup_steps, "AGENTS_DIR", agents)
+    # no plist: pending with no upkeep configured -> not ok
+    assert setup_steps.check_embeddings(store)["ok"] is False
+    # plist present (even if the job is unloaded/paused) -> maintained -> ok
+    (agents / f"{EMBED_LABEL}.plist").write_text("x")
+    assert setup_steps.check_embeddings(store)["ok"] is True
+
+
 def test_status_shape_and_run_step(tmp_path, configs, monkeypatch):
     store = Store(tmp_path / "s.db")
     store.insert_messages([Message(id="m1", provider="claude-code", session_id="s",

@@ -72,9 +72,10 @@ def check_embeddings(store: Store) -> dict:
     vectors = store.db.execute("SELECT COUNT(*) FROM message_vectors").fetchone()[0]
     pending = len(store.unembedded())
     # a live system always has a few just-ingested stragglers; "enabled"
-    # means vectors exist and either nothing is pending or the hourly
-    # refresh service is installed to absorb the trickle
-    maintained = service_state(EMBED_LABEL) != "not installed"
+    # means vectors exist and either nothing is pending or hourly refresh
+    # upkeep is configured. Plist presence, not launchd load state: a
+    # paused system still counts as maintained (refresh runs at start)
+    maintained = (AGENTS_DIR / f"{EMBED_LABEL}.plist").exists()
     return {"ok": vectors > 0 and (pending == 0 or maintained),
             "vectors": vectors, "pending": pending}
 
